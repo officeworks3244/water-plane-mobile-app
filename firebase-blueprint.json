@@ -1,0 +1,256 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Core authenticated user account with server-enforced role and status",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "fullName": { "type": "string", "description": "User full display name" },
+        "email": { "type": "string", "format": "email", "description": "Verified account email" },
+        "role": { "type": "string", "enum": ["customer", "rider", "owner", "admin"] },
+        "accountStatus": { "type": "string", "enum": ["active", "pending", "suspended", "inactive"] },
+        "profileImageUrl": { "type": "string", "description": "Optional profile image URL" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["uid", "fullName", "email", "role", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer delivery preferences and owner-controlled billing rate",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "area": { "type": "string" },
+        "dailyBottleQuantity": { "type": "integer" },
+        "preferredTimeSlot": { "type": "string" },
+        "paymentPlan": { "type": "string", "enum": ["daily", "monthly"] },
+        "bottleRate": { "type": "number", "description": "Owner-controlled per-bottle rate" },
+        "accountStatus": { "type": "string", "enum": ["active", "pending", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "dailyBottleQuantity", "paymentPlan", "bottleRate", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "Rider": {
+      "title": "Rider",
+      "description": "Delivery rider profile managed by plant owner",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "phone": { "type": "string" },
+        "assignedArea": { "type": "string" },
+        "accountStatus": { "type": "string", "enum": ["active", "inactive", "suspended"] },
+        "dutyStatus": { "type": "string", "enum": ["on_duty", "off_duty"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "assignedArea", "accountStatus", "dutyStatus", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer water refill order",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "riderId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "bottleQuantity": { "type": "integer" },
+        "timeSlot": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "assigned", "out_for_delivery", "delivered", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "bottleQuantity", "timeSlot", "status", "createdAt", "updatedAt"]
+    },
+    "Delivery": {
+      "title": "Delivery",
+      "description": "Scheduled or completed water delivery record",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "riderId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "bottlesDelivered": { "type": "integer" },
+        "emptiesCollected": { "type": "integer" },
+        "timeSlot": { "type": "string" },
+        "status": { "type": "string", "enum": ["scheduled", "out_for_delivery", "delivered", "missed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "riderId", "bottlesDelivered", "emptiesCollected", "status", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Owner-recorded customer payment record",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["cash", "bank_transfer", "online", "adjustment"] },
+        "reference": { "type": "string" },
+        "status": { "type": "string", "enum": ["recorded", "verified", "voided"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "amount", "method", "status", "createdAt", "updatedAt"]
+    },
+    "BottleBalance": {
+      "title": "BottleBalance",
+      "description": "Customer jar holdings and deposit balance",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "dailyQuantity": { "type": "integer" },
+        "extraBottlesHeld": { "type": "integer" },
+        "pendingEmptyBottles": { "type": "integer" },
+        "accountBalance": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "dailyQuantity", "extraBottlesHeld", "pendingEmptyBottles", "accountBalance", "updatedAt"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "Customer support complaint ticket",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "category": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "in_review", "resolved", "closed"] },
+        "resolutionNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "category", "message", "status", "createdAt", "updatedAt"]
+    },
+    "UrgentRequest": {
+      "title": "UrgentRequest",
+      "description": "Urgent extra bottle request from customer",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "riderId": { "type": "string" },
+        "bottleQuantity": { "type": "integer" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "fulfilled", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "bottleQuantity", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-scoped in-app notification item",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "readFlag", "createdAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Water plant branch metadata",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "address": { "type": "string" },
+        "activeFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "activeFlag", "createdAt", "updatedAt"]
+    },
+    "DailyStockRecord": {
+      "title": "DailyStockRecord",
+      "description": "Owner-only daily water plant production and jar stock log",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string" },
+        "recordDate": { "type": "string" },
+        "filledBottles": { "type": "integer" },
+        "emptyBottles": { "type": "integer" },
+        "damagedBottles": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["branchId", "recordDate", "filledBottles", "emptyBottles", "damagedBottles", "createdAt", "updatedAt"]
+    },
+    "MonthlyBill": {
+      "title": "MonthlyBill",
+      "description": "Customer monthly billing statement",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "billingMonth": { "type": "string" },
+        "totalBottles": { "type": "integer" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "issued", "paid", "overdue"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "billingMonth", "totalBottles", "totalAmount", "paidAmount", "status", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable financial ledger record controlled by owners",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["charge", "payment", "credit", "adjustment"] },
+        "amount": { "type": "number" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "entryType", "amount", "description", "createdAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Subordinate administrator profile with customizable module permissions",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "accountStatus": { "type": "string", "enum": ["active", "inactive", "suspended"] },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "role", "accountStatus", "permissions"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/Admin" }, "description": "Admin accounts and permissions managed by primary owner" },
+    "/users/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "User role and profile records" },
+    "/customers/{uid}": { "schema": { "$ref": "#/entities/Customer" }, "description": "Customer profile and owner-controlled bottle rate" },
+    "/riders/{uid}": { "schema": { "$ref": "#/entities/Rider" }, "description": "Rider profile and duty status" },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Water refill orders" },
+    "/deliveries/{deliveryId}": { "schema": { "$ref": "#/entities/Delivery" }, "description": "Assigned and completed deliveries" },
+    "/payments/{paymentId}": { "schema": { "$ref": "#/entities/Payment" }, "description": "Customer payment records" },
+    "/bottleBalances/{uid}": { "schema": { "$ref": "#/entities/BottleBalance" }, "description": "Per-customer bottle balance records" },
+    "/complaints/{complaintId}": { "schema": { "$ref": "#/entities/Complaint" }, "description": "Customer support complaints" },
+    "/urgentRequests/{requestId}": { "schema": { "$ref": "#/entities/UrgentRequest" }, "description": "Urgent refill requests" },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Per-user notifications" },
+    "/branches/{branchId}": { "schema": { "$ref": "#/entities/Branch" }, "description": "Plant branch records" },
+    "/dailyStockRecords/{recordId}": { "schema": { "$ref": "#/entities/DailyStockRecord" }, "description": "Daily plant stock logs" },
+    "/monthlyBills/{billId}": { "schema": { "$ref": "#/entities/MonthlyBill" }, "description": "Monthly customer bills" },
+    "/ledgerEntries/{entryId}": { "schema": { "$ref": "#/entities/LedgerEntry" }, "description": "Financial ledger entries" }
+  }
+}

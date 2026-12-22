@@ -1,0 +1,385 @@
+<resources>
+    <string name="app_name">The Mineral Water Shop</string>
+    <string name="brand_tagline">Drink Healthy &amp; Pure</string>
+    <string name="phase_badge">The Mineral Water Shop</string>
+
+    <!-- Splash -->
+    <string name="splash_status">Preparing your water workspace…</string>
+    <string name="splash_version">v1.0.0</string>
+    <string name="cd_brand_logo">The Mineral Water Shop official logo</string>
+
+    <!-- Welcome -->
+    <string name="welcome_eyebrow">SMART WATER OPERATIONS</string>
+    <string name="welcome_title">Pure Water, Managed Seamlessly</string>
+    <string name="welcome_subtitle">One unified platform connecting households, delivery riders, and plant owners for reliable, transparent water supply.</string>
+    <string name="welcome_get_started">Get Started</string>
+    <string name="welcome_skip_to_roles">Choose your role directly</string>
+    <string name="welcome_feature_purity">Lab-Tested Purity</string>
+    <string name="welcome_feature_tracking">Live Route Tracking</string>
+    <string name="welcome_feature_billing">Ledger &amp; Billing</string>
+    <string name="cd_welcome_hero">Purified mineral water dispenser jugs and glass carafe on clean blue studio surface</string>
+
+    <!-- Role Selection -->
+    <string name="role_header_eyebrow">PORTAL ACCESS</string>
+    <string name="role_header_title">Select Your Role</string>
+    <string name="role_header_subtitle">Choose your workspace to continue to the dedicated sign-in screen.</string>
+    <string name="role_customer_title">Customer</string>
+    <string name="role_customer_badge">Household &amp; Office</string>
+    <string name="role_customer_desc">Order 19L refills, track scheduled deliveries, and manage your bottle deposits.</string>
+    <string name="role_rider_title">Delivery Rider</string>
+    <string name="role_rider_badge">Field Fleet</string>
+    <string name="role_rider_desc">View daily route stops, record jar returns, and confirm doorstep deliveries.</string>
+    <string name="role_owner_title">Plant Owner / Admin</string>
+    <string name="role_owner_badge">Operations Console</string>
+    <string name="role_owner_desc">Oversee production batches, rider dispatch, inventory, and customer billing.</string>
+    <string name="role_continue_hint">Tap a role to sign in</string>
+    <string name="role_footer_note">Each workspace is protected by role-based access controls for customers, riders, and plant admins.</string>
+
+    <!-- Common Auth -->
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_show_password">Show password</string>
+    <string name="cd_hide_password">Hide password</string>
+    <string name="cd_water_header">Crystal clear water ripple background</string>
+    <string name="auth_password_label">Password</string>
+    <string name="auth_password_placeholder">Enter your password</string>
+    <string name="auth_remember_me">Keep me signed in on this device</string>
+    <string name="auth_forgot_password">Forgot password?</string>
+    <string name="auth_switch_role">Switch role</string>
+    <string name="auth_phase_notice_title">Google Sign-In</string>
+    <string name="auth_phase_notice_body">Use Google Sign-In to access your account. Password sign-in is currently unavailable.</string>
+    <string name="auth_forgot_notice">Password reset is currently unavailable. Please sign in with your Google account.</string>
+    <string name="auth_loading_validating">Validating credentials…</string>
+    <string name="auth_validation_success_placeholder">Use Google Sign-In to access your account.</string>
+
+    <!-- Customer Login -->
+    <string name="customer_login_title">Customer Sign In</string>
+    <string name="customer_login_subtitle">Access your water refill orders, delivery schedule, and bottle balance.</string>
+    <string name="customer_phone_label">Mobile Number or Email</string>
+    <string name="customer_phone_placeholder">+1 (555) 234-5678 or name@email.com</string>
+    <string name="customer_sign_in_cta">Sign In</string>
+    <string name="customer_preview_dashboard_cta">Preview Customer Dashboard</string>
+    <string name="customer_preview_dashboard_hint">Explore a sample customer workspace</string>
+    <string name="customer_register_prompt">New household or business?</string>
+    <string name="customer_register_action">Create Account</string>
+    <string name="customer_register_notice">New accounts are always registered as Customer using Google Sign-In.</string>
+
+    <!-- Rider Login -->
+    <string name="rider_login_title">Rider Sign In</string>
+    <string name="rider_login_subtitle">Check your assigned delivery zone, jar inventory, and drop-off manifest.</string>
+    <string name="rider_id_label">Rider ID or Mobile Number</string>
+    <string name="rider_id_placeholder">e.g. RDR-104 or +1 (555) 987-6543</string>
+    <string name="rider_zone_label">Shift Zone Code (Optional)</string>
+    <string name="rider_zone_placeholder">e.g. NORTH-02</string>
+    <string name="rider_sign_in_cta">Sign In</string>
+    <string name="rider_help_text">Rider accounts are issued by your Plant Owner or Dispatch Manager.</string>
+
+    <!-- Owner Login -->
+    <string name="owner_login_title">Owner &amp; Admin Sign In</string>
+    <string name="owner_login_subtitle">Manage plant production, quality logs, rider fleets, and financial ledgers.</string>
+    <string name="owner_email_label">Work Email Address</string>
+    <string name="owner_email_placeholder">owner@themineralwatershop.com</string>
+    <string name="owner_plant_code_label">Plant Code</string>
+    <string name="owner_plant_code_placeholder">e.g. AQ-PLANT-01</string>
+    <string name="owner_sign_in_cta">Sign In</string>
+    <string name="owner_security_note">Protected by role-based access controls and account verification.</string>
+
+    <!-- Customer Dashboard -->
+    <string name="customer_sample_banner">Demo Preview · Sign in for live account details</string>
+    <string name="customer_greeting">Hello, Customer!</string>
+    <string name="cd_notifications">Notifications</string>
+    <string name="cd_profile">Customer profile</string>
+    <string name="cd_delivery_bottle">19 liter purified water bottle illustration</string>
+
+    <string name="delivery_card_title">Today\'s Water Delivery</string>
+    <string name="delivery_card_scheduled_label">Scheduled</string>
+    <string name="delivery_card_slot_label">Time Slot</string>
+    <string name="delivery_card_bottles_unit">%1$d Bottles (19L)</string>
+    <string name="delivery_card_action_track">View Order Details</string>
+
+    <string name="section_quick_actions">Quick Actions</string>
+    <string name="action_order_water">Order Water</string>
+    <string name="action_order_water_sub">Extra refills</string>
+    <string name="action_payment_bills">Payment &amp; Bills</string>
+    <string name="action_payment_bills_sub">Invoices &amp; dues</string>
+    <string name="action_delivery_history">Delivery History</string>
+    <string name="action_delivery_history_sub">Past drop-offs</string>
+    <string name="action_raise_complaint">Raise Complaint</string>
+    <string name="action_raise_complaint_sub">Support ticket</string>
+
+    <string name="section_bottle_info">Bottle Information</string>
+    <string name="bottle_daily_qty">Daily Quantity</string>
+    <string name="bottle_extra_held">Extra With You</string>
+    <string name="bottle_pending_empty">Pending Empties</string>
+    <string name="bottle_account_balance">Account Balance</string>
+
+    <string name="section_payment_overview">Payment Overview</string>
+    <string name="payment_outstanding_label">Outstanding Balance</string>
+    <string name="payment_advance_label">Advance Balance</string>
+    <string name="payment_plan_label">Payment Plan</string>
+    <string name="payment_view_bill">View Bill</string>
+    <string name="payment_preview_note">Displayed figures are sample preview values.</string>
+
+    <string name="section_recent_activity">Recent Activity</string>
+    <string name="section_view_all">View All</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_orders">Orders</string>
+    <string name="nav_payments">Payments</string>
+    <string name="nav_history">History</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Placeholder Sub-screens -->
+    <string name="orders_screen_title">Water Orders</string>
+    <string name="orders_screen_subtitle">Place extra 19L bottle orders, reschedule daily slots, and track active requests.</string>
+    <string name="orders_placeholder_note">Schedule extra 19L bottle orders, adjust delivery slots, and follow your active drop-offs.</string>
+    <string name="orders_request_sample">Quick Refill Preview</string>
+    <string name="orders_sample_feedback">Sample refill preview prepared. Sign in with Google to place live orders.</string>
+
+    <string name="payments_screen_title">Payments &amp; Bills</string>
+    <string name="payments_screen_subtitle">Review invoices, advance credits, and your monthly or daily billing plan.</string>
+    <string name="payments_placeholder_note">Sign in with Google to view live bills and submit digital payments.</string>
+    <string name="payments_breakdown_title">Statement Breakdown</string>
+
+    <string name="history_screen_title">Delivery History</string>
+    <string name="history_screen_subtitle">Track completed deliveries, empty bottle returns, and recorded payments.</string>
+    <string name="history_filter_all">All</string>
+    <string name="history_filter_deliveries">Deliveries</string>
+    <string name="history_filter_payments">Payments</string>
+
+    <string name="profile_screen_title">Customer Profile</string>
+    <string name="profile_screen_subtitle">Manage your household details, delivery address, and notification preferences.</string>
+    <string name="profile_address_label">Delivery Address</string>
+    <string name="profile_phone_label">Contact Number</string>
+    <string name="profile_plan_label">Subscription Plan</string>
+    <string name="profile_switch_role">Switch Portal Role</string>
+    <string name="profile_logout_preview">Exit Preview Workspace</string>
+
+    <!-- Dialogs / Sheets -->
+    <string name="complaint_sheet_title">Raise a Support Complaint</string>
+    <string name="complaint_sheet_subtitle">Share an issue regarding delivery timing, bottle quality, or billing.</string>
+    <string name="complaint_category_label">Issue Category</string>
+    <string name="complaint_message_label">Description</string>
+    <string name="complaint_message_placeholder">Describe the issue in detail…</string>
+    <string name="complaint_submit">Submit Complaint</string>
+    <string name="complaint_cancel">Cancel</string>
+    <string name="complaint_submitted_msg">Your complaint has been recorded.</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_close">Close</string>
+
+    <!-- Generic States -->
+    <string name="state_retry">Try Again</string>
+    <string name="state_loading_default">Loading workspace…</string>
+    <string name="state_empty_title">Nothing Here Yet</string>
+    <string name="state_empty_subtitle">Content for this section will appear once data is available.</string>
+    <string name="state_error_title">Something Went Wrong</string>
+    <string name="state_error_subtitle">Please verify your input and try again.</string>
+
+    <!-- Validation Messages -->
+    <string name="err_identifier_required">Please enter your email or mobile number.</string>
+    <string name="err_identifier_invalid">Enter a valid email address or mobile number.</string>
+    <string name="err_rider_id_required">Please enter your Rider ID or mobile number.</string>
+    <string name="err_rider_id_invalid">Use a valid Rider ID (e.g. RDR-104) or phone number.</string>
+    <string name="err_owner_email_required">Please enter your admin work email.</string>
+    <string name="err_owner_email_invalid">Enter a valid work email address.</string>
+    <string name="err_plant_code_required">Please enter your Plant Code.</string>
+    <string name="err_plant_code_invalid">Plant Code must be at least 4 characters.</string>
+    <string name="err_password_required">Please enter your password.</string>
+    <string name="err_password_short">Password must be at least 6 characters.</string>
+
+    <!-- Customer Validation -->
+    <string name="err_full_name_required">Please enter your full name.</string>
+    <string name="err_full_name_short">Full name must be at least 2 characters.</string>
+    <string name="err_full_name_long">Full name must be 100 characters or fewer.</string>
+    <string name="err_mobile_required">Please enter your mobile number.</string>
+    <string name="err_mobile_invalid">Enter a valid mobile number (7–18 digits).</string>
+    <string name="err_area_required">Please enter your delivery area or neighborhood.</string>
+    <string name="err_area_invalid">Area must be between 2 and 80 characters.</string>
+    <string name="err_street_required">Please enter your street or house number.</string>
+    <string name="err_street_invalid">Street / house number must be at least 2 characters.</string>
+    <string name="err_street_long">Street / house number must be 80 characters or fewer.</string>
+    <string name="err_address_required">Please enter your complete delivery address.</string>
+    <string name="err_address_short">Delivery address must be at least 5 characters.</string>
+    <string name="err_address_long">Delivery address must be 180 characters or fewer.</string>
+    <string name="err_landmark_long">Nearby landmark must be 80 characters or fewer.</string>
+    <string name="err_address_combined_long">Combined address and landmark must fit within 240 characters.</string>
+    <string name="err_quantity_invalid">Enter a valid whole number for daily bottles.</string>
+    <string name="err_quantity_positive">Daily bottle quantity must be at least 1.</string>
+    <string name="err_quantity_max">Maximum allowed daily quantity is 200 bottles.</string>
+
+    <!-- Customer Registration -->
+    <string name="reg_eyebrow">CUSTOMER ACCOUNT</string>
+    <string name="reg_title">Customer Registration</string>
+    <string name="reg_subtitle">Set up your household or office delivery details, then continue with Google Sign-In to create your account.</string>
+    <string name="reg_role_locked_title">Customer Role Only</string>
+    <string name="reg_role_locked_body">Public registration always creates a Customer account. Rider and Owner accounts are issued by the plant owner.</string>
+    <string name="reg_full_name_label">Full Name</string>
+    <string name="reg_full_name_placeholder">e.g. Ayesha Khan</string>
+    <string name="reg_email_label">Email Address</string>
+    <string name="reg_email_placeholder">e.g. ayesha@email.com</string>
+    <string name="reg_mobile_label">Mobile Number</string>
+    <string name="reg_mobile_placeholder">e.g. +92 300 1234567</string>
+    <string name="reg_street_label">Street / House Number</string>
+    <string name="reg_street_placeholder">e.g. House 14, Street 5</string>
+    <string name="reg_address_label">Complete Delivery Address</string>
+    <string name="reg_address_placeholder">Block, building, floor, or sector</string>
+    <string name="reg_area_label">Area / Neighborhood</string>
+    <string name="reg_area_placeholder">e.g. Model Town</string>
+    <string name="reg_landmark_label">Nearby Landmark (Optional)</string>
+    <string name="reg_landmark_placeholder">e.g. Near City Park Gate</string>
+    <string name="reg_continue_google_cta">Continue with Google</string>
+    <string name="reg_already_account">Already registered?</string>
+    <string name="reg_sign_in_link">Sign In</string>
+
+    <!-- Customer Profile Completion -->
+    <string name="complete_profile_eyebrow">FINAL STEP</string>
+    <string name="complete_profile_title">Complete Your Profile</string>
+    <string name="complete_profile_subtitle">Tell us where to deliver your water bottles and choose your preferred schedule.</string>
+    <string name="complete_profile_verified_email">Signed in securely via Google</string>
+    <string name="complete_profile_cta">Save Profile &amp; Continue</string>
+    <string name="complete_profile_saving">Saving your profile…</string>
+
+    <!-- Customer Profile Hub & Sub-screens -->
+    <string name="profile_email_label">Email Address</string>
+    <string name="profile_customer_id_label">Customer ID</string>
+    <string name="profile_area_label">Area</string>
+    <string name="profile_status_label">Account Status</string>
+    <string name="profile_reg_date_label">Registration Date</string>
+    <string name="profile_section_personal">Personal &amp; Account Details</string>
+    <string name="profile_section_manage">Manage Your Account</string>
+    <string name="profile_section_prefs">Order Preferences</string>
+    <string name="profile_edit_title">Edit Profile</string>
+    <string name="profile_edit_subtitle">Update your name, contact number, and delivery address</string>
+    <string name="profile_addresses_title">Delivery Addresses</string>
+    <string name="profile_addresses_subtitle">View, add, or update your delivery destination</string>
+    <string name="profile_prefs_title">Order Preferences</string>
+    <string name="profile_prefs_subtitle">Plan, daily bottle quantity, and delivery time slot</string>
+    <string name="profile_readonly_notice">Role, account status, bottle rate, balances, payments, and ledger records are managed by the plant owner.</string>
+    <string name="profile_sign_out">Sign Out</string>
+    <string name="profile_missing_title">Profile Incomplete</string>
+    <string name="profile_missing_body">Complete your customer profile to manage your delivery preferences and address.</string>
+    <string name="profile_complete_now">Complete Profile Now</string>
+
+    <!-- Edit Profile -->
+    <string name="edit_profile_title">Edit Profile</string>
+    <string name="edit_profile_subtitle">Only your personal contact and delivery address details can be modified.</string>
+    <string name="edit_profile_readonly_section">Locked Account Details</string>
+    <string name="edit_profile_save_cta">Save Profile Changes</string>
+    <string name="edit_profile_saved">Profile updated successfully.</string>
+
+    <!-- Address Management -->
+    <string name="addresses_title">Delivery Addresses</string>
+    <string name="addresses_subtitle">Manage where your 19L water bottles are delivered.</string>
+    <string name="addresses_add_cta">Add Delivery Address</string>
+    <string name="addresses_edit_cta">Edit</string>
+    <string name="addresses_default_badge">Default</string>
+    <string name="addresses_set_default_toggle">Set as default delivery address</string>
+    <string name="addresses_save_cta">Save Address</string>
+    <string name="addresses_cancel_cta">Cancel</string>
+    <string name="addresses_empty_title">No Delivery Address Saved</string>
+    <string name="addresses_empty_subtitle">Add your doorstep delivery address so riders can find you easily.</string>
+    <string name="addresses_rules_note_title">Default Delivery Address</string>
+    <string name="addresses_rules_note_body">Your default address is saved to your customer profile.</string>
+    <string name="addresses_saved_success">Default delivery address saved.</string>
+    <string name="addresses_secondary_blocked">Enable \"Set as default delivery address\" to update your active delivery address.</string>
+    <string name="addresses_label_field">Address Label</string>
+    <string name="addresses_label_placeholder">e.g. Home, Office, Main Gate</string>
+
+    <!-- Order Preferences -->
+    <string name="prefs_title">Order Preferences</string>
+    <string name="prefs_subtitle">Choose your delivery plan, daily bottle quantity, and preferred delivery window.</string>
+    <string name="prefs_plan_section">Delivery Plan</string>
+    <string name="prefs_plan_daily_title">Daily Plan</string>
+    <string name="prefs_plan_daily_desc">Settle deliveries day by day upon refill drop-off.</string>
+    <string name="prefs_plan_monthly_title">Monthly Plan</string>
+    <string name="prefs_plan_monthly_desc">Consolidated monthly billing statement from the plant.</string>
+    <string name="prefs_qty_section">Daily Bottle Quantity (19L)</string>
+    <string name="prefs_qty_label">Number of Bottles per Delivery</string>
+    <string name="prefs_qty_placeholder">Enter 1 to 200</string>
+    <string name="prefs_slot_section">Preferred Delivery Time Slot</string>
+    <string name="prefs_owner_rate_note">Bottle pricing, discounts, and account balances are set by the plant owner.</string>
+    <string name="prefs_save_cta">Save Preferences</string>
+    <string name="prefs_saved_success">Order preferences saved.</string>
+    <string name="cd_decrease_qty">Decrease daily bottle quantity</string>
+    <string name="cd_increase_qty">Increase daily bottle quantity</string>
+    <string name="cd_locked_field">Read-only field managed by plant owner</string>
+
+    <!-- Orders & Scheduling -->
+    <string name="orders_hub_title">Water Orders</string>
+    <string name="orders_hub_subtitle">Manage your regular delivery plan, place extra bottle orders, or request urgent refills.</string>
+    <string name="orders_config_section">Regular Delivery Configuration</string>
+    <string name="orders_config_manage_cta">Manage Preferences</string>
+    <string name="orders_active_section">Active Regular Delivery</string>
+    <string name="orders_no_active">No active pending or in-transit order right now.</string>
+    <string name="orders_place_new_title">Place New Bottle Order</string>
+    <string name="orders_date_label">Delivery Date</string>
+    <string name="orders_date_today">Today</string>
+    <string name="orders_date_tomorrow">Tomorrow</string>
+    <string name="orders_date_pick">Pick Date</string>
+    <string name="orders_address_select_label">Delivery Address</string>
+    <string name="orders_note_label">Optional Delivery Note</string>
+    <string name="orders_note_placeholder">e.g. Ring bell twice, leave near main gate</string>
+    <string name="orders_submit_cta">Submit Water Order</string>
+    <string name="orders_signin_required_title">Sign In for Live Orders</string>
+    <string name="orders_signin_required_body">You are viewing a sample workspace. Sign in with Google to place live orders, view history, or send urgent requests.</string>
+    <string name="orders_history_tile_title">Order History</string>
+    <string name="orders_history_tile_sub">View past, pending, failed, and cancelled orders</string>
+    <string name="orders_urgent_tile_title">Urgent Water Request</string>
+    <string name="orders_urgent_tile_sub">Request extra refill review from the plant owner</string>
+    <string name="orders_prefs_tile_title">Regular Delivery Preferences</string>
+    <string name="orders_prefs_tile_sub">Update plan, daily bottles, and delivery time slot</string>
+    <string name="orders_rate_protected_note">Bottle rates and billing amounts are managed by the plant owner.</string>
+
+    <!-- Order History -->
+    <string name="order_history_title">Order History</string>
+    <string name="order_history_subtitle">Track all your placed water bottle orders and delivery outcomes.</string>
+    <string name="order_history_empty_title">No Orders Found</string>
+    <string name="order_history_empty_sub">Orders matching this filter will appear here once submitted.</string>
+    <string name="order_filter_all">All</string>
+    <string name="order_filter_pending">Pending</string>
+    <string name="order_filter_delivered">Delivered</string>
+    <string name="order_filter_failed">Failed</string>
+    <string name="order_filter_cancelled">Cancelled</string>
+
+    <!-- Order Details & Cancellation -->
+    <string name="order_details_title">Order Details</string>
+    <string name="order_details_subtitle">Full status and delivery summary for your order.</string>
+    <string name="order_details_id">Order ID</string>
+    <string name="order_details_date">Order Date</string>
+    <string name="order_details_requested_date">Scheduled Date</string>
+    <string name="order_details_requested_qty">Requested Quantity</string>
+    <string name="order_details_actual_qty">Actual Delivered Quantity</string>
+    <string name="order_details_slot">Delivery Time Slot</string>
+    <string name="order_details_address">Delivery Address</string>
+    <string name="order_details_customer_note">Customer Note</string>
+    <string name="order_details_delivery_note">Delivery Note</string>
+    <string name="order_details_completion_date">Delivery Completion Date</string>
+    <string name="order_details_cancel_cta">Cancel Order</string>
+    <string name="order_details_cancel_blocked_title">Cancellation Not Available</string>
+    <string name="order_details_cancel_blocked_body">Only pending orders can be cancelled. Assigned, out-for-delivery, delivered, partially delivered, failed, and cancelled orders cannot be changed.</string>
+    <string name="order_cancel_dialog_title">Cancel This Order?</string>
+    <string name="order_cancel_dialog_body">Are you sure you want to cancel order #%1$s? This cannot be undone.</string>
+    <string name="order_cancel_confirm">Yes, Cancel Order</string>
+    <string name="order_cancel_keep">Keep Order</string>
+
+    <!-- Urgent Water Request -->
+    <string name="urgent_title">Urgent Water Request</string>
+    <string name="urgent_subtitle">Submit an urgent refill request for review by the plant owner.</string>
+    <string name="urgent_notice_title">Review Required — Not Guaranteed</string>
+    <string name="urgent_notice_body">Urgent requests start with Pending status and are reviewed by the plant owner. Immediate delivery or automatic approval is not guaranteed.</string>
+    <string name="urgent_qty_label">Required Bottle Quantity (1–100)</string>
+    <string name="urgent_qty_placeholder">Enter 1 to 100 bottles</string>
+    <string name="urgent_time_label">Preferred Delivery Time</string>
+    <string name="urgent_reason_label">Reason / Additional Note</string>
+    <string name="urgent_reason_placeholder">e.g. Guests arriving unexpectedly, tank empty</string>
+    <string name="urgent_submit_cta">Submit Urgent Request</string>
+    <string name="urgent_history_title">Your Urgent Requests</string>
+    <string name="urgent_empty_title">No Urgent Requests Yet</string>
+    <string name="urgent_empty_sub">Any urgent water refill requests you submit will appear here with their live status.</string>
+    <string name="err_urgent_qty_max">Maximum urgent request quantity is 100 bottles.</string>
+    <string name="err_note_too_long">Combined date, address, and note must fit within 300 characters.</string>
+    <string name="prefs_address_section">Saved Delivery Address</string>
+    <string name="prefs_instructions_label">Default Delivery Note (Optional)</string>
+    <string name="prefs_instructions_placeholder">Applied as default note when placing orders</string>
+    <string name="prefs_instructions_hint">Note: Your profile saves your plan, daily quantity, and time slot; custom delivery instructions are attached to each order you place.</string>
+</resources>

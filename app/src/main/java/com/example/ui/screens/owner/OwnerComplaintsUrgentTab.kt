@@ -1,0 +1,175 @@
+package com.example.ui.screens.owner
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.components.AquaEmptyView
+import com.example.models.ComplaintDoc
+import com.example.models.CustomerProfileDoc
+import com.example.models.RiderProfileDoc
+import com.example.models.UrgentRequestDoc
+import com.example.ui.theme.AquaFlowThemeTokens
+
+@Composable
+fun OwnerComplaintsUrgentTabContent(
+  complaints: List<ComplaintDoc>,
+  urgentRequests: List<UrgentRequestDoc>,
+  customers: List<CustomerProfileDoc>,
+  riders: List<RiderProfileDoc>,
+  isProcessing: Boolean,
+  horizontalPadding: Dp,
+  onResolveComplaint: (id: String, status: String, note: String) -> Unit,
+  onAssignUrgent: (UrgentRequestDoc, RiderProfileDoc) -> Unit,
+  onUpdateUrgentStatus: (id: String, status: String) -> Unit,
+) {
+  val extended = AquaFlowThemeTokens.extended
+  val customerNames = remember(customers) { customers.associate { it.uid to it.fullName.ifBlank { it.email } } }
+  val riderNames = remember(riders) { riders.associate { it.uid to it.fullName.ifBlank { it.email } } }
+  var resolveTarget by remember { mutableStateOf<ComplaintDoc?>(null) }
+  var assignUrgentTarget by remember { mutableStateOf<UrgentRequestDoc?>(null) }
+
+  LazyColumn(
+    modifier = Modifier
+      .fillMaxSize()
+      .testTag("owner_complaints_urgent_list"),
+    contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 10.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    item(key = "urgent_header") {
+      Text("Urgent Water Requests (${urgentRequests.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    }
+
+    if (urgentRequests.isEmpty()) {
+      item(key = "urgent_empty") {
+        AquaEmptyView(title = "No Urgent Requests", subtitle = "Customer urgent bottle requests will appear here.")
+      }
+    } else {
+      items(urgentRequests, key = { "urg_${it.id}" }) { req ->
+        val assigned = req.riderId?.let { riderNames[it] } ?: "Unassigned"
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+          border = BorderStroke(1.dp, extended.subtleBorder),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Text("${customerNames[req.customerId] ?: req.customerId} • ${req.bottleQuantity} bottle(s)", fontWeight = FontWeight.Bold)
+              Text(req.status.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            if (!req.reason.isNullOrBlank()) Text("Reason: ${req.reason}", style = MaterialTheme.typography.bodySmall)
+            Text("Assigned Rider: $assigned", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (req.status == "pending" || req.status == "accepted") {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { assignUrgentTarget = req }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) { Text("Assign Rider") }
+                TextButton(onClick = { onUpdateUrgentStatus(req.id, "fulfilled") }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) { Text("Fulfilled") }
+                TextButton(onClick = { onUpdateUrgentStatus(req.id, "rejected") }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reject") }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    item(key = "complaints_header") {
+      Text("Customer Complaints (${complaints.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+    }
+
+    if (complaints.isEmpty()) {
+      item(key = "complaints_empty") {
+        AquaEmptyView(title = "No Complaints", subtitle = "Customer complaints including water quality and bottle condition appear here.")
+      }
+    } else {
+      items(complaints, key = { "cmp_${it.id}" }) { cmp ->
+        val isOpen = cmp.status == "open" || cmp.status == "in_review"
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+          border = BorderStroke(1.dp, extended.subtleBorder),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Text("${customerNames[cmp.customerId] ?: cmp.customerId} • ${cmp.category}", fontWeight = FontWeight.Bold)
+              Text(cmp.status.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = if (isOpen) MaterialTheme.colorScheme.error else extended.success)
+            }
+            Text(cmp.message, style = MaterialTheme.typography.bodySmall)
+            if (!cmp.resolutionNote.isNullOrBlank()) {
+              Text("Resolution: ${cmp.resolutionNote}", style = MaterialTheme.typography.labelSmall, color = extended.success)
+            }
+            if (isOpen) {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { resolveTarget = cmp }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) { Text("Resolve") }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  resolveTarget?.let { cmp ->
+    var note by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+      onDismissRequest = { resolveTarget = null },
+      containerColor = MaterialTheme.colorScheme.surface,
+      title = { Text("Resolve Complaint", fontWeight = FontWeight.Bold) },
+      text = {
+        OutlinedTextField(
+          value = note,
+          onValueChange = { note = it },
+          label = { Text("Resolution Note") },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            resolveTarget = null
+            onResolveComplaint(cmp.id, "resolved", note.ifBlank { "Resolved by plant owner." })
+          },
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text("Mark Resolved", fontWeight = FontWeight.Bold) }
+      },
+      dismissButton = { TextButton(onClick = { resolveTarget = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
+    )
+  }
+
+  assignUrgentTarget?.let { req ->
+    AssignRiderDialog(
+      title = "Assign Urgent Request (${req.bottleQuantity} bottles)",
+      riders = riders.filter { it.accountStatus.equals("active", true) },
+      onDismiss = { assignUrgentTarget = null },
+      onSelect = { rider ->
+        assignUrgentTarget = null
+        onAssignUrgent(req, rider)
+      },
+    )
+  }
+}

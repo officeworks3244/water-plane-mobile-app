@@ -1,0 +1,136 @@
+package com.example.ui.screens.auth
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.R
+import com.example.components.AquaPasswordField
+import com.example.components.AquaTextField
+import com.example.models.UserRole
+import com.example.localization.localizedString
+import com.example.ui.theme.AquaFlowTheme
+import com.example.ui.theme.AquaFlowThemeTokens
+import com.example.viewmodels.LoginViewModel
+
+@Composable
+fun OwnerLoginScreen(
+  onBack: () -> Unit,
+  onSwitchRole: () -> Unit,
+  modifier: Modifier = Modifier,
+  onGoogleSignIn: (() -> Unit)? = null,
+  onBeforeEmailSignIn: (() -> Unit)? = null,
+  isGoogleSignInLoading: Boolean = false,
+  authErrorMessage: String? = null,
+  viewModel: LoginViewModel = viewModel(factory = LoginViewModel.Factory(UserRole.OWNER)),
+) {
+  val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val extended = AquaFlowThemeTokens.extended
+  val focusManager = LocalFocusManager.current
+
+  LoginScreenScaffold(
+    roleBadge = localizedString(R.string.role_owner_badge),
+    title = stringResource(R.string.owner_login_title),
+    subtitle = stringResource(R.string.owner_login_subtitle),
+    ctaLabel = stringResource(R.string.owner_sign_in_cta),
+    roleIcon = Icons.Outlined.AdminPanelSettings,
+    accentColor = extended.ownerAccent,
+    accentContainer = extended.ownerContainer,
+    rememberDevice = uiState.rememberDevice,
+    isSubmitting = uiState.isSubmitting,
+    notice = uiState.notice,
+    onBack = onBack,
+    onSwitchRole = onSwitchRole,
+    onRememberDeviceChange = viewModel::onRememberDeviceChange,
+    onForgotPassword = viewModel::onForgotPasswordClick,
+    onDismissNotice = viewModel::onDismissNotice,
+    onSubmit = {
+      focusManager.clearFocus()
+      onBeforeEmailSignIn?.invoke()
+      viewModel.onSubmit()
+    },
+    onGoogleSignIn = onGoogleSignIn,
+    isGoogleSignInLoading = isGoogleSignInLoading,
+    authErrorMessage = authErrorMessage,
+    modifier = modifier,
+    footerContent = {
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, extended.subtleBorder),
+      ) {
+        Text(
+          text = stringResource(R.string.owner_security_note),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+      }
+    },
+  ) {
+    AquaTextField(
+      label = stringResource(R.string.owner_email_label),
+      value = uiState.identifier,
+      onValueChange = viewModel::onIdentifierChange,
+      placeholder = stringResource(R.string.owner_email_placeholder),
+      leadingIcon = Icons.Outlined.Email,
+      errorText = uiState.identifierErrorRes?.let { stringResource(it) },
+      keyboardType = KeyboardType.Email,
+      imeAction = ImeAction.Next,
+      accentColor = extended.ownerAccent,
+      testTag = "owner_email_input",
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    AquaPasswordField(
+      label = stringResource(R.string.auth_password_label),
+      value = uiState.password,
+      onValueChange = viewModel::onPasswordChange,
+      placeholder = stringResource(R.string.auth_password_placeholder),
+      passwordVisible = uiState.passwordVisible,
+      onToggleVisibility = viewModel::onTogglePasswordVisibility,
+      errorText = uiState.passwordErrorRes?.let { stringResource(it) },
+      imeAction = ImeAction.Done,
+      keyboardActions = KeyboardActions(
+        onDone = {
+          focusManager.clearFocus()
+          onBeforeEmailSignIn?.invoke()
+          viewModel.onSubmit()
+        },
+      ),
+      accentColor = extended.ownerAccent,
+      testTag = "owner_password_input",
+    )
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun OwnerLoginPreview() {
+  AquaFlowTheme {
+    OwnerLoginScreen(onBack = {}, onSwitchRole = {})
+  }
+}

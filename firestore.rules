@@ -1,0 +1,908 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // DEFAULT DENY SAFETY NET
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // CORE HELPERS
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) || data[field] == null || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || data[field] == null || ((data[field] is int || data[field] is float) && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] == null || isValidTimestamp(data[field]);
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function adminDocPath(uid) {
+      return /databases/$(database)/documents/admins/$(uid);
+    }
+
+    function hasActiveAdminRecord(uid) {
+      return exists(adminDocPath(uid))
+        && get(adminDocPath(uid)).data.accountStatus == 'active';
+    }
+
+    function isTrustedBootstrapOwner() {
+      return isSignedIn() && (
+        (
+          request.auth.uid == 'hehm15loIYfBhil4tOHVp8fCj4R2'
+          && request.auth.token.email == 'hunainhaider811@gmail.com'
+        ) || (
+          request.auth.token.email_verified == true
+          && request.auth.token.email == 'officeworks3244@gmail.com'
+        )
+      );
+    }
+
+    function isPrimaryOwner() {
+      return isSignedIn() && (
+        isTrustedBootstrapOwner() ||
+        (hasActiveAdminRecord(request.auth.uid) && get(adminDocPath(request.auth.uid)).data.role == 'owner')
+      );
+    }
+
+    function isOwner() {
+      return isSignedIn() && (
+        isPrimaryOwner() ||
+        (hasActiveAdminRecord(request.auth.uid) && get(adminDocPath(request.auth.uid)).data.role in ['owner', 'admin'])
+      );
+    }
+
+    function isRider() {
+      return isSignedIn()
+        && exists(userDocPath(request.auth.uid))
+        && get(userDocPath(request.auth.uid)).data.role == 'rider'
+        && get(userDocPath(request.auth.uid)).data.accountStatus == 'active';
+    }
+
+    // -------------------------------------------------------------------------
+    // VALIDATION BLUEPRINTS
+    // -------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role in ['customer', 'rider', 'owner', 'admin']
+        && data.accountStatus in ['active', 'pending', 'suspended', 'inactive']
+        && isOptionalString(data, 'profileImageUrl', 500)
+        && isValidTimestamp(data.createdAt)
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidAdmin(data) {
+      return data.uid is string && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role in ['owner', 'admin']
+        && data.accountStatus in ['active', 'inactive', 'suspended']
+        && data.permissions is map
+        && isOptionalTimestamp(data, 'createdAt')
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidCustomer(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isOptionalString(data, 'phone', 32)
+        && isOptionalString(data, 'address', 240)
+        && isOptionalString(data, 'area', 80)
+        && isOptionalString(data, 'landmark', 100)
+        && isOptionalString(data, 'assignedRiderId', 128)
+        && data.dailyBottleQuantity is int && data.dailyBottleQuantity >= 0 && data.dailyBottleQuantity <= 200
+        && isOptionalString(data, 'preferredTimeSlot', 60)
+        && data.paymentPlan in ['daily', 'monthly']
+        && (data.bottleRate is int || data.bottleRate is float) && data.bottleRate >= 0 && data.bottleRate <= 10000
+        && data.accountStatus in ['active', 'pending', 'suspended']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRider(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isOptionalString(data, 'phone', 32)
+        && data.assignedArea is string && data.assignedArea.size() <= 100
+        && data.accountStatus in ['active', 'inactive', 'suspended']
+        && data.dutyStatus in ['on_duty', 'off_duty']
+        && isOptionalTimestamp(data, 'dutyStartTime')
+        && isOptionalTimestamp(data, 'dutyEndTime')
+        && isOptionalInt(data, 'loadedFullBottles', 0, 1000)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrder(data) {
+      return data.customerId is string && isValidId(data.customerId)
+        && isOptionalString(data, 'riderId', 128)
+        && isOptionalString(data, 'branchId', 128)
+        && data.bottleQuantity is int && data.bottleQuantity >= 1 && data.bottleQuantity <= 200
+        && data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 60
+        && isOptionalString(data, 'notes', 300)
+        && isOptionalString(data, 'customerDisplayName', 100)
+        && isOptionalString(data, 'deliveryAddress', 240)
+        && isOptionalString(data, 'deliveryArea', 80)
+        && isOptionalString(data, 'deliveryLandmark', 100)
+        && isOptionalString(data, 'deliveryDate', 20)
+        && isOptionalString(data, 'previousDeliveryNote', 240)
+        && data.status in ['pending', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDelivery(data) {
+      return data.customerId is string && isValidId(data.customerId)
+        && data.riderId is string && isValidId(data.riderId)
+        && isOptionalString(data, 'orderId', 128)
+        && isOptionalInt(data, 'requestedQuantity', 0, 200)
+        && data.bottlesDelivered is int && data.bottlesDelivered >= 0 && data.bottlesDelivered <= 200
+        && data.emptiesCollected is int && data.emptiesCollected >= 0 && data.emptiesCollected <= 200
+        && isOptionalInt(data, 'extraFullBottles', 0, 200)
+        && isOptionalString(data, 'timeSlot', 60)
+        && isOptionalString(data, 'customerDisplayName', 100)
+        && isOptionalString(data, 'deliveryAddress', 240)
+        && isOptionalString(data, 'deliveryArea', 80)
+        && isOptionalString(data, 'deliveryLandmark', 100)
+        && isOptionalString(data, 'deliveryDate', 20)
+        && isOptionalString(data, 'previousDeliveryNote', 240)
+        && isOptionalString(data, 'deliveryNote', 240)
+        && isOptionalString(data, 'failedReason', 80)
+        && isOptionalString(data, 'failedOtherNote', 200)
+        && isOptionalString(data, 'deliveryPhotoUrl', 500)
+        && isOptionalTimestamp(data, 'deliveredAt')
+        && data.status in ['scheduled', 'out_for_delivery', 'delivered', 'partially_delivered', 'missed']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBottleExchangeTx(data, txId) {
+      return data.referenceId is string && isValidId(data.referenceId) && data.referenceId == txId
+        && data.customerId is string && isValidId(data.customerId)
+        && data.riderId is string && isValidId(data.riderId)
+        && isOptionalString(data, 'deliveryId', 128)
+        && isOptionalString(data, 'orderId', 128)
+        && data.txType in ['delivery_exchange', 'extra_full_issued', 'empty_return']
+        && data.fullDelivered is int && data.fullDelivered >= 0 && data.fullDelivered <= 200
+        && data.emptiesReturned is int && data.emptiesReturned >= 0 && data.emptiesReturned <= 200
+        && data.extraFullIssued is int && data.extraFullIssued >= 0 && data.extraFullIssued <= 200
+        && isOptionalString(data, 'note', 240)
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPayment(data) {
+      return data.customerId is string && isValidId(data.customerId)
+        && (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 1000000
+        && data.method in ['cash', 'easypaisa', 'jazzcash', 'bank_transfer', 'online', 'adjustment']
+        && isOptionalString(data, 'reference', 120)
+        && isOptionalString(data, 'referenceId', 128)
+        && (!( 'collectionType' in data) || data.collectionType == null || data.collectionType in ['daily_sale', 'monthly_bill', 'advance'])
+        && isOptionalString(data, 'billingMonth', 7)
+        && isOptionalString(data, 'deliveryId', 128)
+        && isOptionalString(data, 'riderId', 128)
+        && isOptionalString(data, 'paymentDate', 20)
+        && isOptionalString(data, 'proofImageUrl', 500)
+        && isOptionalString(data, 'verifiedBy', 128)
+        && isOptionalTimestamp(data, 'verifiedAt')
+        && isOptionalString(data, 'rejectionReason', 240)
+        && data.status in ['recorded', 'pending_verification', 'verified', 'rejected', 'voided']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBottleBalance(data) {
+      return data.customerId is string && isValidId(data.customerId)
+        && data.dailyQuantity is int && data.dailyQuantity >= 0 && data.dailyQuantity <= 200
+        && data.extraBottlesHeld is int && data.extraBottlesHeld >= 0 && data.extraBottlesHeld <= 500
+        && data.pendingEmptyBottles is int && data.pendingEmptyBottles >= 0 && data.pendingEmptyBottles <= 500
+        && (data.accountBalance is int || data.accountBalance is float)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidComplaint(data) {
+      return data.customerId is string && isValidId(data.customerId)
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1000
+        && data.status in ['open', 'in_review', 'resolved', 'closed']
+        && isOptionalString(data, 'resolutionNote', 500)
+        && isOptionalString(data, 'resolvedBy', 128)
+        && isOptionalTimestamp(data, 'resolvedAt')
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUrgentRequest(data) {
+      return data.customerId is string && isValidId(data.customerId)
+        && isOptionalString(data, 'riderId', 128)
+        && data.bottleQuantity is int && data.bottleQuantity >= 1 && data.bottleQuantity <= 100
+        && isOptionalString(data, 'reason', 300)
+        && data.status in ['pending', 'accepted', 'fulfilled', 'rejected']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 500
+        && isOptionalString(data, 'category', 40)
+        && data.readFlag is bool
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBranch(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32
+        && isOptionalString(data, 'address', 240)
+        && data.activeFlag is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDailyStockRecord(data) {
+      return data.branchId is string && isValidId(data.branchId)
+        && data.recordDate is string && data.recordDate.size() >= 8 && data.recordDate.size() <= 20
+        && data.filledBottles is int && data.filledBottles >= 0
+        && data.emptyBottles is int && data.emptyBottles >= 0
+        && data.damagedBottles is int && data.damagedBottles >= 0
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMonthlyBill(data) {
+      return data.customerId is string && isValidId(data.customerId)
+        && data.billingMonth is string && data.billingMonth.size() == 7
+        && data.totalBottles is int && data.totalBottles >= 0
+        && isOptionalNumber(data, 'appliedRate', 0, 10000)
+        && (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 0
+        && (data.paidAmount is int || data.paidAmount is float) && data.paidAmount >= 0
+        && isOptionalNumber(data, 'advanceAdjusted', 0, 1000000)
+        && isOptionalNumber(data, 'remainingAmount', 0, 1000000)
+        && isOptionalString(data, 'billReferenceId', 128)
+        && isOptionalString(data, 'dueDate', 20)
+        && data.status in ['draft', 'issued', 'paid', 'overdue']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.customerId is string && isValidId(data.customerId)
+        && data.entryType in [
+          'charge', 'daily_sale', 'monthly_bill', 'payment', 'verified_payment',
+          'digital_submission', 'advance_adjustment', 'credit', 'refund',
+          'adjustment', 'correction'
+        ]
+        && (data.amount is int || data.amount is float)
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 240
+        && isOptionalString(data, 'referenceId', 128)
+        && (!( 'status' in data) || data.status == null || data.status in ['posted', 'pending_verification', 'verified', 'rejected', 'reversed'])
+        && isOptionalString(data, 'createdBy', 128)
+        && isOptionalString(data, 'deliveryId', 128)
+        && isOptionalString(data, 'billingMonth', 7)
+        && isOptionalString(data, 'paymentMethod', 40)
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPaymentSubmission(data, subId) {
+      return data.referenceId is string && isValidId(data.referenceId) && data.referenceId == subId
+        && data.customerId is string && isValidId(data.customerId)
+        && data.method in ['easypaisa', 'jazzcash']
+        && data.transactionRef is string && data.transactionRef.size() >= 1 && data.transactionRef.size() <= 80
+        && (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 1000000
+        && data.paymentDate is string && data.paymentDate.size() >= 8 && data.paymentDate.size() <= 20
+        && isOptionalString(data, 'billingMonth', 7)
+        && isOptionalString(data, 'proofImageUrl', 500)
+        && isOptionalString(data, 'note', 240)
+        && data.status in ['pending_verification', 'verified', 'rejected']
+        && isOptionalString(data, 'reviewedBy', 128)
+        && isOptionalTimestamp(data, 'reviewedAt')
+        && isOptionalString(data, 'rejectionReason', 240)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCashCollection(data, colId) {
+      return data.referenceId is string && isValidId(data.referenceId) && data.referenceId == colId
+        && data.riderId is string && isValidId(data.riderId)
+        && data.customerId is string && isValidId(data.customerId)
+        && data.customerDisplayName is string && data.customerDisplayName.size() <= 100
+        && isOptionalString(data, 'deliveryId', 128)
+        && data.collectionType in ['daily_sale', 'monthly_bill']
+        && data.cashReceivedFlag is bool
+        && (data.amountReceived is int || data.amountReceived is float) && data.amountReceived >= 0 && data.amountReceived <= 1000000
+        && data.paymentDate is string && data.paymentDate.size() >= 8 && data.paymentDate.size() <= 20
+        && isOptionalString(data, 'note', 240)
+        && data.status in ['submitted', 'verified', 'flagged']
+        && isOptionalString(data, 'verifiedBy', 128)
+        && isOptionalTimestamp(data, 'verifiedAt')
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidRiderCashHandover(data, handoverId) {
+      return data.referenceId is string && isValidId(data.referenceId) && data.referenceId == handoverId
+        && data.riderId is string && isValidId(data.riderId)
+        && data.handoverDate is string && data.handoverDate.size() >= 8 && data.handoverDate.size() <= 20
+        && (data.dailySaleCashExpected is int || data.dailySaleCashExpected is float) && data.dailySaleCashExpected >= 0
+        && (data.monthlyBillCashExpected is int || data.monthlyBillCashExpected is float) && data.monthlyBillCashExpected >= 0
+        && (data.totalExpected is int || data.totalExpected is float) && data.totalExpected >= 0
+        && (data.actualCashHandedOver is int || data.actualCashHandedOver is float) && data.actualCashHandedOver >= 0
+        && (data.differenceAmount is int || data.differenceAmount is float)
+        && data.status in ['pending_review', 'verified', 'discrepancy']
+        && isOptionalString(data, 'verifiedBy', 128)
+        && isOptionalTimestamp(data, 'verifiedAt')
+        && isOptionalString(data, 'ownerNote', 240)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // -------------------------------------------------------------------------
+    // ADMINS (authoritative Owner & Admin authorization records)
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isPrimaryOwner());
+      allow list: if isPrimaryOwner();
+      allow create: if isPrimaryOwner() && isValidId(uid) && isValidAdmin(incoming()) && incoming().uid == uid;
+      allow update: if isPrimaryOwner() && isValidId(uid) && isValidAdmin(incoming())
+        && incoming().uid == existing().uid;
+      allow delete: if isPrimaryOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // USERS
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner();
+
+      // Public self-registration can ONLY create role == 'customer' and accountStatus == 'active'.
+      // Trusted primary owner or active admins/{uid} record may sync matching owner/admin role.
+      // Only primary owner can provision other owner/admin accounts.
+      allow create: if isSignedIn() && isValidId(uid) && isValidUser(incoming()) && (
+        (
+          request.auth.uid == uid
+          && incoming().uid == request.auth.uid
+          && incoming().keys().hasAll(['uid', 'fullName', 'email', 'role', 'accountStatus', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['uid', 'fullName', 'email', 'role', 'accountStatus', 'profileImageUrl', 'createdAt', 'updatedAt'])
+          && (
+            (
+              incoming().role == 'customer'
+              && incoming().accountStatus == 'active'
+              && !isTrustedBootstrapOwner()
+              && !exists(adminDocPath(request.auth.uid))
+            ) ||
+            (
+              incoming().role == 'owner'
+              && incoming().accountStatus == 'active'
+              && (
+                isTrustedBootstrapOwner() ||
+                (hasActiveAdminRecord(request.auth.uid) && get(adminDocPath(request.auth.uid)).data.role == 'owner')
+              )
+            ) ||
+            (
+              incoming().role == 'admin'
+              && incoming().accountStatus == 'active'
+              && hasActiveAdminRecord(request.auth.uid)
+              && get(adminDocPath(request.auth.uid)).data.role == 'admin'
+            )
+          )
+        ) || (
+          isPrimaryOwner() && !(uid == request.auth.uid && incoming().role == 'customer')
+        ) || (
+          isOwner() && incoming().role in ['customer', 'rider'] && uid != request.auth.uid
+        )
+      );
+
+      // Users can update only display name & profile image URL — NEVER role, status, uid, or email.
+      // Subordinate admins cannot promote or modify owner/admin user records.
+      allow update: if isSignedIn() && isValidId(uid) && isValidUser(incoming()) && (
+        (
+          request.auth.uid == uid
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().role == existing().role
+          && incoming().accountStatus == existing().accountStatus
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'profileImageUrl', 'updatedAt'])
+        ) || (
+          isPrimaryOwner()
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && !(uid == request.auth.uid && incoming().role == 'customer')
+        ) || (
+          isOwner()
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && !(existing().role in ['owner', 'admin'])
+          && !(incoming().role in ['owner', 'admin'])
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // CUSTOMERS (bottleRate & accountStatus strictly owner-controlled)
+    // -------------------------------------------------------------------------
+    match /customers/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner();
+
+      allow create: if isSignedIn() && isValidId(uid) && isValidCustomer(incoming()) && (
+        (
+          request.auth.uid == uid
+          && incoming().uid == request.auth.uid
+          && !isOwner()
+          && !isRider()
+          && !isTrustedBootstrapOwner()
+          && !exists(adminDocPath(request.auth.uid))
+          && incoming().bottleRate == 0
+          && incoming().accountStatus == 'active'
+          && incoming().keys().hasAll(['uid', 'fullName', 'email', 'dailyBottleQuantity', 'paymentPlan', 'bottleRate', 'accountStatus', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'address', 'area', 'dailyBottleQuantity', 'preferredTimeSlot', 'paymentPlan', 'bottleRate', 'accountStatus', 'createdAt', 'updatedAt'])
+        ) || (
+          isOwner() && uid != request.auth.uid
+        )
+      );
+
+      allow update: if isSignedIn() && isValidId(uid) && isValidCustomer(incoming()) && (
+        (
+          request.auth.uid == uid
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().bottleRate == existing().bottleRate
+          && incoming().accountStatus == existing().accountStatus
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'phone', 'address', 'area', 'dailyBottleQuantity',
+            'preferredTimeSlot', 'paymentPlan', 'updatedAt'
+          ])
+        ) || (
+          isOwner()
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+        )
+      );
+
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // RIDERS (owner-provisioned; riders may update dutyStatus only)
+    // -------------------------------------------------------------------------
+    match /riders/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner();
+      allow create: if isOwner() && isValidId(uid) && isValidRider(incoming()) && incoming().uid == uid;
+      allow update: if isSignedIn() && isValidId(uid) && isValidRider(incoming()) && (
+        (
+          request.auth.uid == uid
+          && isRider()
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'dutyStatus', 'dutyStartTime', 'dutyEndTime', 'loadedFullBottles', 'updatedAt'
+          ])
+        ) || (
+          isOwner()
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+        )
+      );
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // ORDERS
+    // -------------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (
+        existing().customerId == request.auth.uid ||
+        existing().riderId == request.auth.uid ||
+        isOwner()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.riderId == request.auth.uid ||
+        isOwner()
+      );
+      allow create: if isSignedIn() && isValidId(orderId) && isValidOrder(incoming()) && (
+        (
+          incoming().customerId == request.auth.uid
+          && incoming().status == 'pending'
+          && !('riderId' in incoming())
+          && incoming().keys().hasAll(['customerId', 'bottleQuantity', 'timeSlot', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly([
+            'customerId', 'branchId', 'bottleQuantity', 'timeSlot', 'notes',
+            'customerDisplayName', 'deliveryAddress', 'deliveryArea', 'deliveryLandmark',
+            'deliveryDate', 'previousDeliveryNote', 'status', 'createdAt', 'updatedAt'
+          ])
+        ) || isOwner()
+      );
+      allow update: if isSignedIn() && isValidId(orderId) && isValidOrder(incoming()) && (
+        (
+          existing().customerId == request.auth.uid
+          && existing().status == 'pending'
+          && incoming().customerId == existing().customerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().status == 'cancelled'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        ) || (
+          existing().riderId == request.auth.uid
+          && isRider()
+          && existing().status in ['assigned', 'out_for_delivery']
+          && incoming().status in ['out_for_delivery', 'delivered']
+          && incoming().customerId == existing().customerId
+          && incoming().riderId == existing().riderId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        ) || (
+          isOwner()
+          && incoming().customerId == existing().customerId
+          && incoming().createdAt == existing().createdAt
+        )
+      );
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // DELIVERIES
+    // -------------------------------------------------------------------------
+    match /deliveries/{deliveryId} {
+      allow get: if isSignedIn() && isValidId(deliveryId) && (
+        existing().customerId == request.auth.uid ||
+        existing().riderId == request.auth.uid ||
+        isOwner()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.riderId == request.auth.uid ||
+        isOwner()
+      );
+      allow create: if isOwner() && isValidId(deliveryId) && isValidDelivery(incoming());
+      allow update: if isSignedIn() && isValidId(deliveryId) && isValidDelivery(incoming()) && (
+        (
+          existing().riderId == request.auth.uid
+          && isRider()
+          && existing().status in ['scheduled', 'out_for_delivery']
+          && incoming().customerId == existing().customerId
+          && incoming().riderId == existing().riderId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'requestedQuantity', 'bottlesDelivered', 'emptiesCollected', 'extraFullBottles',
+            'deliveryNote', 'failedReason', 'failedOtherNote', 'deliveryPhotoUrl',
+            'deliveredAt', 'status', 'updatedAt'
+          ])
+        ) || (
+          isOwner()
+          && incoming().customerId == existing().customerId
+          && incoming().createdAt == existing().createdAt
+        )
+      );
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // PAYMENTS (read-only for owning customer; write-only for owner)
+    // -------------------------------------------------------------------------
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (existing().customerId == request.auth.uid || isOwner());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isOwner());
+      allow create, update: if isOwner() && isValidId(paymentId) && isValidPayment(incoming());
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // BOTTLE BALANCES (read-only for owning customer; write-only for owner)
+    // -------------------------------------------------------------------------
+    match /bottleBalances/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner();
+      allow create, update: if isOwner() && isValidId(uid) && isValidBottleBalance(incoming()) && incoming().customerId == uid;
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // BOTTLE EXCHANGE TRANSACTIONS (append-only, idempotent by referenceId)
+    // -------------------------------------------------------------------------
+    match /bottleExchangeTransactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (
+        existing().customerId == request.auth.uid ||
+        existing().riderId == request.auth.uid ||
+        isOwner()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.riderId == request.auth.uid ||
+        isOwner()
+      );
+      allow create: if isSignedIn() && isValidId(txId) && isValidBottleExchangeTx(incoming(), txId) && (
+        (
+          isRider()
+          && incoming().riderId == request.auth.uid
+          && incoming().keys().hasAll([
+            'referenceId', 'customerId', 'riderId', 'txType',
+            'fullDelivered', 'emptiesReturned', 'extraFullIssued', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'referenceId', 'customerId', 'riderId', 'deliveryId', 'orderId', 'txType',
+            'fullDelivered', 'emptiesReturned', 'extraFullIssued', 'note', 'createdAt'
+          ])
+        ) || isOwner()
+      );
+      allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // COMPLAINTS
+    // -------------------------------------------------------------------------
+    match /complaints/{complaintId} {
+      allow get: if isSignedIn() && isValidId(complaintId) && (existing().customerId == request.auth.uid || isOwner());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isOwner());
+      allow create: if isSignedIn() && isValidId(complaintId) && isValidComplaint(incoming()) && (
+        (
+          incoming().customerId == request.auth.uid
+          && incoming().status == 'open'
+          && incoming().keys().hasAll(['customerId', 'category', 'message', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['customerId', 'category', 'message', 'status', 'createdAt', 'updatedAt'])
+        ) || isOwner()
+      );
+      allow update: if isOwner() && isValidId(complaintId) && isValidComplaint(incoming())
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // URGENT REQUESTS
+    // -------------------------------------------------------------------------
+    match /urgentRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        existing().customerId == request.auth.uid ||
+        existing().riderId == request.auth.uid ||
+        isOwner()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.riderId == request.auth.uid ||
+        isOwner()
+      );
+      allow create: if isSignedIn() && isValidId(requestId) && isValidUrgentRequest(incoming()) && (
+        (
+          incoming().customerId == request.auth.uid
+          && incoming().status == 'pending'
+          && !('riderId' in incoming())
+          && incoming().keys().hasAll(['customerId', 'bottleQuantity', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['customerId', 'bottleQuantity', 'reason', 'status', 'createdAt', 'updatedAt'])
+        ) || isOwner()
+      );
+      allow update: if isOwner() && isValidId(requestId) && isValidUrgentRequest(incoming())
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // NOTIFICATIONS
+    // -------------------------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (existing().userId == request.auth.uid || isOwner());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isOwner());
+      allow create: if isOwner() && isValidId(notificationId) && isValidNotification(incoming());
+      allow update: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) && (
+        (
+          existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().title == existing().title
+          && incoming().body == existing().body
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['readFlag'])
+        ) || isOwner()
+      );
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // BRANCHES & DAILY STOCK RECORDS (owner-only admin collections)
+    // -------------------------------------------------------------------------
+    match /branches/{branchId} {
+      allow get: if isSignedIn() && isValidId(branchId) && (isOwner() || isRider());
+      allow list: if isOwner() || isRider();
+      allow create, update: if isOwner() && isValidId(branchId) && isValidBranch(incoming());
+      allow delete: if isOwner();
+    }
+
+    match /dailyStockRecords/{recordId} {
+      allow get: if isOwner() && isValidId(recordId);
+      allow list: if isOwner();
+      allow create, update: if isOwner() && isValidId(recordId) && isValidDailyStockRecord(incoming());
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // MONTHLY BILLS & LEDGER ENTRIES (customer read-only own; owner write)
+    // -------------------------------------------------------------------------
+    match /monthlyBills/{billId} {
+      allow get: if isSignedIn() && isValidId(billId) && (existing().customerId == request.auth.uid || isOwner());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isOwner());
+      allow create, update: if isOwner() && isValidId(billId) && isValidMonthlyBill(incoming());
+      allow delete: if false;
+    }
+
+    match /ledgerEntries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (existing().customerId == request.auth.uid || isOwner());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isOwner());
+      allow create: if isOwner() && isValidId(entryId) && isValidLedgerEntry(incoming());
+      allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // DIGITAL PAYMENT SUBMISSIONS (Easypaisa / JazzCash — manual owner review)
+    // Riders have NO access. Customers cannot self-verify or delete.
+    // -------------------------------------------------------------------------
+    match /paymentSubmissions/{subId} {
+      allow get: if isSignedIn() && isValidId(subId) && (existing().customerId == request.auth.uid || isOwner());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isOwner());
+      allow create: if isSignedIn() && isValidId(subId) && isValidPaymentSubmission(incoming(), subId)
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'pending_verification'
+        && incoming().keys().hasAll([
+          'referenceId', 'customerId', 'method', 'transactionRef',
+          'amount', 'paymentDate', 'status', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'referenceId', 'customerId', 'method', 'transactionRef', 'amount',
+          'paymentDate', 'billingMonth', 'proofImageUrl', 'note', 'status',
+          'createdAt', 'updatedAt'
+        ]);
+      allow update: if isOwner() && isValidId(subId) && isValidPaymentSubmission(incoming(), subId)
+        && existing().status == 'pending_verification'
+        && incoming().status in ['verified', 'rejected']
+        && incoming().customerId == existing().customerId
+        && incoming().referenceId == existing().referenceId
+        && incoming().amount == existing().amount
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'reviewedBy', 'reviewedAt', 'rejectionReason', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // RIDER CASH COLLECTIONS (strictly NO bottleRate, bill total, or balances)
+    // -------------------------------------------------------------------------
+    match /cashCollections/{colId} {
+      allow get: if isSignedIn() && isValidId(colId) && (existing().riderId == request.auth.uid || isOwner());
+      allow list: if isSignedIn() && (resource.data.riderId == request.auth.uid || isOwner());
+      allow create: if isRider() && isValidId(colId) && isValidCashCollection(incoming(), colId)
+        && incoming().riderId == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().keys().hasAll([
+          'referenceId', 'riderId', 'customerId', 'customerDisplayName',
+          'collectionType', 'cashReceivedFlag', 'amountReceived', 'paymentDate',
+          'status', 'createdAt'
+        ])
+        && incoming().keys().hasOnly([
+          'referenceId', 'riderId', 'customerId', 'customerDisplayName',
+          'deliveryId', 'collectionType', 'cashReceivedFlag', 'amountReceived',
+          'paymentDate', 'note', 'status', 'createdAt'
+        ]);
+      allow update: if isOwner() && isValidId(colId) && isValidCashCollection(incoming(), colId)
+        && incoming().riderId == existing().riderId
+        && incoming().customerId == existing().customerId
+        && incoming().referenceId == existing().referenceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'verifiedBy', 'verifiedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // RIDER CASH HANDOVERS (owner-reconciled; riders read-only own; verified locked)
+    // -------------------------------------------------------------------------
+    match /riderCashHandovers/{handoverId} {
+      allow get: if isSignedIn() && isValidId(handoverId) && (existing().riderId == request.auth.uid || isOwner());
+      allow list: if isSignedIn() && (resource.data.riderId == request.auth.uid || isOwner());
+      allow create: if isOwner() && isValidId(handoverId) && isValidRiderCashHandover(incoming(), handoverId);
+      allow update: if isOwner() && isValidId(handoverId) && isValidRiderCashHandover(incoming(), handoverId)
+        && existing().status != 'verified'
+        && incoming().riderId == existing().riderId
+        && incoming().referenceId == existing().referenceId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // RIDER DUTY RECORDS (owner read/write; rider read/write own duty sheet)
+    // -------------------------------------------------------------------------
+    match /riderDutyRecords/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && (isOwner() || existing().riderId == request.auth.uid);
+      allow list: if isOwner() || (isRider() && resource.data.riderId == request.auth.uid);
+      allow create, update: if isValidId(recordId) && (
+        isOwner() ||
+        (isRider() && incoming().riderId == request.auth.uid)
+      );
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // RIDER LOCATIONS (duty-scoped; rider writes own only; owner reads)
+    // -------------------------------------------------------------------------
+    match /riderLocations/{riderId} {
+      allow get: if isSignedIn() && isValidId(riderId) && (isOwner() || request.auth.uid == riderId);
+      allow list: if isOwner();
+      allow create, update: if isValidId(riderId) && (
+        (isRider() && request.auth.uid == riderId) || isOwner()
+      );
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // CUSTOMER RIDER ASSIGNMENTS (owner/admin only; riders read own)
+    // -------------------------------------------------------------------------
+    match /customerRiderAssignments/{assignmentId} {
+      allow get: if isSignedIn() && isValidId(assignmentId) && (isOwner() || existing().riderId == request.auth.uid);
+      allow list: if isOwner() || (isRider() && resource.data.riderId == request.auth.uid);
+      allow create, update: if isOwner() && isValidId(assignmentId);
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // ADMIN PERMISSIONS (primary owner only; admin reads own)
+    // -------------------------------------------------------------------------
+    match /adminPermissions/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (isPrimaryOwner() || request.auth.uid == adminUid);
+      allow list: if isPrimaryOwner();
+      allow create, update, delete: if isPrimaryOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // AUDIT LOGS (append-only for owners/admins; immutable)
+    // -------------------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow get, list: if isOwner();
+      allow create: if isOwner() && incoming().actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,869 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const CUSTOMER_UID = "customer_101";
+const OTHER_CUSTOMER_UID = "customer_202";
+const RIDER_UID = "rider_303";
+const OWNER_UID = "owner_999";
+const OWNER_EMAIL = "officeworks3244@gmail.com";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+function pastDate(msAgo = 5000) {
+  return new Date(Date.now() - msAgo);
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) await testEnv.cleanup();
+});
+
+beforeEach(async () => {
+  if (testEnv) await testEnv.clearFirestore();
+});
+
+async function seedUsers() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const ts = pastDate(20000);
+    await db.collection("users").doc(CUSTOMER_UID).set({
+      uid: CUSTOMER_UID,
+      fullName: "Alice Customer",
+      email: "alice@example.com",
+      role: "customer",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("users").doc(RIDER_UID).set({
+      uid: RIDER_UID,
+      fullName: "Bob Rider",
+      email: "bob@example.com",
+      role: "rider",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("users").doc(OWNER_UID).set({
+      uid: OWNER_UID,
+      fullName: "Plant Owner",
+      email: OWNER_EMAIL,
+      role: "owner",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+}
+
+test("Unauthenticated users are denied across all collections", async () => {
+  const db = testEnv.unauthenticatedContext().firestore();
+  await assertFails(db.collection("users").doc(CUSTOMER_UID).get());
+  await assertFails(db.collection("customers").doc(CUSTOMER_UID).get());
+  await assertFails(db.collection("payments").get());
+  await assertFails(db.collection("dailyStockRecords").get());
+});
+
+test("Public registration allows customer role only and blocks rider/owner self-assignment", async () => {
+  const db = testEnv.authenticatedContext(CUSTOMER_UID, { email: "new@example.com", email_verified: true }).firestore();
+  const ts = pastDate();
+
+  await assertSucceeds(
+    db.collection("users").doc(CUSTOMER_UID).set({
+      uid: CUSTOMER_UID,
+      fullName: "New Customer",
+      email: "new@example.com",
+      role: "customer",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Cannot escalate to owner or rider
+  await assertFails(
+    db.collection("users").doc(OTHER_CUSTOMER_UID).set({
+      uid: OTHER_CUSTOMER_UID,
+      fullName: "Spoofed Owner",
+      email: "evil@example.com",
+      role: "owner",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore().collection("users").doc(OTHER_CUSTOMER_UID).set({
+      uid: OTHER_CUSTOMER_UID,
+      fullName: "Spoofed Rider",
+      email: "evil@example.com",
+      role: "rider",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
+
+test("Verified bootstrap owner email can initialize owner role; unverified spoof fails", async () => {
+  const ts = pastDate();
+  const unverifiedOwnerDb = testEnv.authenticatedContext("spoof_owner", {
+    email: OWNER_EMAIL,
+    email_verified: false,
+  }).firestore();
+
+  await assertFails(
+    unverifiedOwnerDb.collection("users").doc("spoof_owner").set({
+      uid: "spoof_owner",
+      fullName: "Spoof",
+      email: OWNER_EMAIL,
+      role: "owner",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  const realOwnerDb = testEnv.authenticatedContext(OWNER_UID, {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  await assertSucceeds(
+    realOwnerDb.collection("users").doc(OWNER_UID).set({
+      uid: OWNER_UID,
+      fullName: "Verified Owner",
+      email: OWNER_EMAIL,
+      role: "owner",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
+
+test("Customer profile isolates owner-controlled bottleRate and prevents cross-user reads", async () => {
+  await seedUsers();
+  const ts = pastDate(15000);
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+
+  await assertSucceeds(
+    customerDb.collection("customers").doc(CUSTOMER_UID).set({
+      uid: CUSTOMER_UID,
+      fullName: "Alice Customer",
+      email: "alice@example.com",
+      address: "Apt 4B",
+      area: "North",
+      dailyBottleQuantity: 2,
+      preferredTimeSlot: "09:00 AM - 11:00 AM",
+      paymentPlan: "monthly",
+      bottleRate: 0,
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Customer updates allowed fields
+  await assertSucceeds(
+    customerDb.collection("customers").doc(CUSTOMER_UID).update({
+      address: "Apt 9C",
+      dailyBottleQuantity: 3,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Customer cannot change owner-controlled bottleRate
+  await assertFails(
+    customerDb.collection("customers").doc(CUSTOMER_UID).update({
+      bottleRate: 1,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Other customer cannot read Alice's profile
+  await assertFails(otherDb.collection("customers").doc(CUSTOMER_UID).get());
+
+  // Owner can set bottleRate
+  await assertSucceeds(
+    ownerDb.collection("customers").doc(CUSTOMER_UID).update({
+      bottleRate: 2.5,
+      updatedAt: pastDate(500),
+    })
+  );
+});
+
+test("Financial collections are read-only for owning customer and writable only by owner", async () => {
+  await seedUsers();
+  const ts = pastDate(10000);
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+
+  await assertSucceeds(
+    ownerDb.collection("payments").doc("pay_1").set({
+      customerId: CUSTOMER_UID,
+      amount: 25,
+      method: "cash",
+      status: "verified",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Customer can read own payment with matching filter
+  await assertSucceeds(
+    customerDb.collection("payments").where("customerId", "==", CUSTOMER_UID).get()
+  );
+
+  // Customer cannot create or modify payments
+  await assertFails(
+    customerDb.collection("payments").doc("pay_2").set({
+      customerId: CUSTOMER_UID,
+      amount: 100,
+      method: "online",
+      status: "verified",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Unfiltered query & other customer read fail
+  await assertFails(customerDb.collection("payments").get());
+  await assertFails(otherDb.collection("payments").doc("pay_1").get());
+
+  // Ledger entries are immutable even after creation
+  await assertSucceeds(
+    ownerDb.collection("ledgerEntries").doc("led_1").set({
+      customerId: CUSTOMER_UID,
+      entryType: "payment",
+      amount: 25,
+      description: "Cash received",
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    ownerDb.collection("ledgerEntries").doc("led_1").update({ amount: 99 })
+  );
+});
+
+test("Rider accesses only assigned deliveries and cannot modify admin stock records", async () => {
+  await seedUsers();
+  const ts = pastDate(10000);
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+
+  await assertSucceeds(
+    ownerDb.collection("deliveries").doc("del_1").set({
+      customerId: CUSTOMER_UID,
+      riderId: RIDER_UID,
+      bottlesDelivered: 0,
+      emptiesCollected: 0,
+      status: "scheduled",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    riderDb.collection("deliveries").where("riderId", "==", RIDER_UID).get()
+  );
+
+  await assertSucceeds(
+    riderDb.collection("deliveries").doc("del_1").update({
+      bottlesDelivered: 2,
+      emptiesCollected: 2,
+      status: "delivered",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  await assertFails(riderDb.collection("dailyStockRecords").get());
+  await assertFails(
+    riderDb.collection("customers").doc(CUSTOMER_UID).update({ bottleRate: 0.5, updatedAt: pastDate(500) })
+  );
+});
+
+test("Phase 08: Rider duty timestamps and loaded stock update allowed only for self; cross-rider blocked", async () => {
+  await seedUsers();
+  const ts = pastDate(15000);
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+  const otherRiderUid = "rider_404";
+  const otherRiderDb = testEnv.authenticatedContext(otherRiderUid).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(otherRiderUid).set({
+      uid: otherRiderUid,
+      fullName: "Second Rider",
+      email: "rider2@example.com",
+      role: "rider",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+
+  await assertSucceeds(
+    ownerDb.collection("riders").doc(RIDER_UID).set({
+      uid: RIDER_UID,
+      fullName: "Bob Rider",
+      email: "bob@example.com",
+      assignedArea: "North Zone",
+      accountStatus: "active",
+      dutyStatus: "off_duty",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Self update with dutyStartTime & loadedFullBottles succeeds
+  await assertSucceeds(
+    riderDb.collection("riders").doc(RIDER_UID).update({
+      dutyStatus: "on_duty",
+      dutyStartTime: pastDate(2000),
+      loadedFullBottles: 25,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Rider cannot modify another rider's record
+  await assertFails(
+    otherRiderDb.collection("riders").doc(RIDER_UID).update({
+      dutyStatus: "off_duty",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Rider cannot read customers PII, payments, or daily stock records
+  await assertFails(riderDb.collection("customers").doc(CUSTOMER_UID).get());
+  await assertFails(riderDb.collection("payments").get());
+  await assertFails(riderDb.collection("dailyStockRecords").get());
+});
+
+test("Phase 08: Extended delivery execution fields and partially_delivered status enforced", async () => {
+  await seedUsers();
+  const ts = pastDate(15000);
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+
+  await assertSucceeds(
+    ownerDb.collection("deliveries").doc("del_p8").set({
+      customerId: CUSTOMER_UID,
+      riderId: RIDER_UID,
+      requestedQuantity: 4,
+      bottlesDelivered: 0,
+      emptiesCollected: 0,
+      customerDisplayName: "Alice",
+      deliveryAddress: "Street 12, North Zone",
+      deliveryArea: "North Zone",
+      deliveryLandmark: "Near Park",
+      deliveryDate: "2026-12-21",
+      previousDeliveryNote: "1 empty pending",
+      status: "scheduled",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Rider can mark partially_delivered with actual counts & note
+  await assertSucceeds(
+    riderDb.collection("deliveries").doc("del_p8").update({
+      requestedQuantity: 4,
+      bottlesDelivered: 2,
+      emptiesCollected: 1,
+      extraFullBottles: 1,
+      deliveryNote: "Delivered 2, remaining 2 tomorrow",
+      deliveredAt: pastDate(1000),
+      status: "partially_delivered",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Rider cannot reassign customerId or riderId
+  await assertFails(
+    riderDb.collection("deliveries").doc("del_p8").update({
+      customerId: OTHER_CUSTOMER_UID,
+      updatedAt: pastDate(200),
+    })
+  );
+});
+
+test("Phase 08: bottleExchangeTransactions are append-only, idempotent by referenceId, and isolated", async () => {
+  await seedUsers();
+  const ts = pastDate(5000);
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherCustomerDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+  const refId = "ret_cust101_delp8_12345";
+
+  // Rider creates own transaction with matching referenceId == docId
+  await assertSucceeds(
+    riderDb.collection("bottleExchangeTransactions").doc(refId).set({
+      referenceId: refId,
+      customerId: CUSTOMER_UID,
+      riderId: RIDER_UID,
+      deliveryId: "del_p8",
+      txType: "empty_return",
+      fullDelivered: 0,
+      emptiesReturned: 2,
+      extraFullIssued: 0,
+      note: "Returned later in evening",
+      createdAt: ts,
+    })
+  );
+
+  // Duplicate write / update to same referenceId is rejected (immutable)
+  await assertFails(
+    riderDb.collection("bottleExchangeTransactions").doc(refId).set({
+      referenceId: refId,
+      customerId: CUSTOMER_UID,
+      riderId: RIDER_UID,
+      txType: "empty_return",
+      fullDelivered: 0,
+      emptiesReturned: 2,
+      extraFullIssued: 0,
+      createdAt: ts,
+    })
+  );
+  await assertFails(riderDb.collection("bottleExchangeTransactions").doc(refId).delete());
+
+  // Mismatched referenceId or spoofed riderId fails
+  await assertFails(
+    riderDb.collection("bottleExchangeTransactions").doc("wrong_doc_id").set({
+      referenceId: "other_ref_id",
+      customerId: CUSTOMER_UID,
+      riderId: RIDER_UID,
+      txType: "extra_full_issued",
+      fullDelivered: 1,
+      emptiesReturned: 0,
+      extraFullIssued: 1,
+      createdAt: ts,
+    })
+  );
+
+  // Owning customer can read own tx; other customer cannot
+  await assertSucceeds(
+    customerDb.collection("bottleExchangeTransactions").where("customerId", "==", CUSTOMER_UID).get()
+  );
+  await assertFails(
+    otherCustomerDb.collection("bottleExchangeTransactions").doc(refId).get()
+  );
+});
+
+test("Digital payment submissions start pending, prevent self-verification, and isolate riders", async () => {
+  await seedUsers();
+  const ts = pastDate(5000);
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherCustomerDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const subId = "easypaisa_cust101_1001";
+
+  // Customer cannot self-verify on create
+  await assertFails(
+    customerDb.collection("paymentSubmissions").doc("bad_sub").set({
+      referenceId: "bad_sub",
+      customerId: CUSTOMER_UID,
+      method: "easypaisa",
+      transactionRef: "EP-FAKE-999",
+      amount: 1200,
+      paymentDate: "2026-12-21",
+      status: "verified",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Valid pending submission succeeds
+  await assertSucceeds(
+    customerDb.collection("paymentSubmissions").doc(subId).set({
+      referenceId: subId,
+      customerId: CUSTOMER_UID,
+      method: "easypaisa",
+      transactionRef: "EP-12345678",
+      amount: 1200,
+      paymentDate: "2026-12-21",
+      status: "pending_verification",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Customer cannot self-approve, delete, or read others
+  await assertFails(
+    customerDb.collection("paymentSubmissions").doc(subId).update({ status: "verified", updatedAt: pastDate(1000) })
+  );
+  await assertFails(customerDb.collection("paymentSubmissions").doc(subId).delete());
+  await assertFails(otherCustomerDb.collection("paymentSubmissions").doc(subId).get());
+
+  // Rider is strictly denied access to paymentSubmissions, payments, monthlyBills, and ledgerEntries
+  await assertFails(riderDb.collection("paymentSubmissions").doc(subId).get());
+  await assertFails(riderDb.collection("payments").get());
+  await assertFails(riderDb.collection("monthlyBills").get());
+  await assertFails(riderDb.collection("ledgerEntries").get());
+
+  // Owner can verify pending submission
+  await assertSucceeds(
+    ownerDb.collection("paymentSubmissions").doc(subId).update({
+      status: "verified",
+      reviewedBy: OWNER_UID,
+      reviewedAt: pastDate(500),
+      updatedAt: pastDate(500),
+    })
+  );
+});
+
+test("Rider cash collections exclude rate/balance fields and owner handovers lock when verified", async () => {
+  await seedUsers();
+  const ts = pastDate(5000);
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const colId = "cash_del1_1001";
+
+  // Rider can submit cash collection without rate/balance fields
+  await assertSucceeds(
+    riderDb.collection("cashCollections").doc(colId).set({
+      referenceId: colId,
+      riderId: RIDER_UID,
+      customerId: CUSTOMER_UID,
+      customerDisplayName: "Alice",
+      deliveryId: "del_1",
+      collectionType: "daily_sale",
+      cashReceivedFlag: true,
+      amountReceived: 600,
+      paymentDate: "2026-12-21",
+      status: "submitted",
+      createdAt: ts,
+    })
+  );
+
+  // Rider cannot attach bottleRate or self-verify
+  await assertFails(
+    riderDb.collection("cashCollections").doc("cash_bad_rate").set({
+      referenceId: "cash_bad_rate",
+      riderId: RIDER_UID,
+      customerId: CUSTOMER_UID,
+      customerDisplayName: "Alice",
+      collectionType: "daily_sale",
+      cashReceivedFlag: true,
+      amountReceived: 600,
+      bottleRate: 150,
+      paymentDate: "2026-12-21",
+      status: "submitted",
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    riderDb.collection("cashCollections").doc(colId).update({ status: "verified" })
+  );
+
+  // Owner creates verified handover; rider cannot edit or delete; owner cannot overwrite verified handover
+  const hoId = "ho_rider303_20261221";
+  await assertSucceeds(
+    ownerDb.collection("riderCashHandovers").doc(hoId).set({
+      referenceId: hoId,
+      riderId: RIDER_UID,
+      handoverDate: "2026-12-21",
+      dailySaleCashExpected: 600,
+      monthlyBillCashExpected: 1500,
+      totalExpected: 2100,
+      actualCashHandedOver: 2100,
+      differenceAmount: 0,
+      status: "verified",
+      verifiedBy: OWNER_UID,
+      verifiedAt: pastDate(500),
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    riderDb.collection("riderCashHandovers").doc(hoId).update({ actualCashHandedOver: 1000, updatedAt: pastDate(100) })
+  );
+  await assertFails(
+    ownerDb.collection("riderCashHandovers").doc(hoId).update({ actualCashHandedOver: 1800, updatedAt: pastDate(100) })
+  );
+  await assertFails(ownerDb.collection("riderCashHandovers").doc(hoId).delete());
+});
+
+test("Admin accounts: Primary owner can create and manage, customer and rider cannot, active admin has owner privileges", async () => {
+  await seedUsers();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const riderDb = testEnv.authenticatedContext(RIDER_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const ts = pastDate(10000);
+  const adminUid = "admin_subordinate_505";
+
+  // Customer cannot read or write to admins collection
+  await assertFails(customerDb.collection("admins").get());
+  await assertFails(customerDb.collection("admins").doc(adminUid).set({
+    uid: adminUid,
+    fullName: "Rogue Admin",
+    email: "rogue@example.com",
+    role: "admin",
+    accountStatus: "active",
+    permissions: {},
+    createdAt: ts,
+  }));
+
+  // Rider cannot read or write to admins collection
+  await assertFails(riderDb.collection("admins").get());
+  await assertFails(riderDb.collection("admins").doc(adminUid).set({
+    uid: adminUid,
+    fullName: "Rogue Admin",
+    email: "rogue@example.com",
+    role: "admin",
+    accountStatus: "active",
+    permissions: {},
+    createdAt: ts,
+  }));
+
+  // Primary owner can create admin account
+  await assertSucceeds(
+    ownerDb.collection("admins").doc(adminUid).set({
+      uid: adminUid,
+      fullName: "Subordinate Admin",
+      email: "subadmin@example.com",
+      role: "admin",
+      accountStatus: "active",
+      permissions: { customers: true, orders: true, payments: true },
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Primary owner can list admins
+  await assertSucceeds(ownerDb.collection("admins").get());
+
+  // Primary owner can update admin status
+  await assertSucceeds(
+    ownerDb.collection("admins").doc(adminUid).update({
+      accountStatus: "inactive",
+      updatedAt: pastDate(2000),
+    })
+  );
+});
+
+test("Primary owner UID hehm15loIYfBhil4tOHVp8fCj4R2 can initialize admins/{uid} and repair users/{uid} role; spoofing & unbacked user-doc role fail", async () => {
+  const ts = pastDate(10000);
+  const designatedUid = "hehm15loIYfBhil4tOHVp8fCj4R2";
+  const designatedEmail = "hunainhaider811@gmail.com";
+  const designatedDb = testEnv.authenticatedContext(designatedUid, {
+    email: designatedEmail,
+    email_verified: false,
+  }).firestore();
+
+  // Simulate earlier buggy login that created users/{uid} as customer
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(designatedUid).set({
+      uid: designatedUid,
+      fullName: "Hunain Haider",
+      email: designatedEmail,
+      role: "customer",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+
+  // Designated primary owner can initialize their admins/{uid} record
+  await assertSucceeds(
+    designatedDb.collection("admins").doc(designatedUid).set({
+      uid: designatedUid,
+      fullName: "Hunain Haider",
+      email: designatedEmail,
+      role: "owner",
+      accountStatus: "active",
+      permissions: { customers: true, riders: true, orders: true, payments: true },
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Designated primary owner can repair users/{uid} from customer -> owner
+  await assertSucceeds(
+    designatedDb.collection("users").doc(designatedUid).update({
+      role: "owner",
+      accountStatus: "active",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Wrong UID claiming the same email CANNOT initialize admins or gain owner access
+  const spoofUidDb = testEnv.authenticatedContext("wrong_uid_999", {
+    email: designatedEmail,
+    email_verified: true,
+  }).firestore();
+  await assertFails(
+    spoofUidDb.collection("admins").doc("wrong_uid_999").set({
+      uid: "wrong_uid_999",
+      fullName: "Spoof",
+      email: designatedEmail,
+      role: "owner",
+      accountStatus: "active",
+      permissions: {},
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // User with users/{uid}.role == 'owner' WITHOUT an admins/{uid} record cannot read/write admins or owner collections
+  const unbackedUid = "unbacked_user_777";
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(unbackedUid).set({
+      uid: unbackedUid,
+      fullName: "Unbacked User",
+      email: "unbacked@example.com",
+      role: "owner",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+  const unbackedDb = testEnv.authenticatedContext(unbackedUid, {
+    email: "unbacked@example.com",
+    email_verified: true,
+  }).firestore();
+  await assertFails(unbackedDb.collection("admins").get());
+  await assertFails(unbackedDb.collection("dailyStockRecords").get());
+});
+
+test("Primary owner and active riders cannot create self customer profiles or downgrade owner to customer; owner can clean up stray self customer doc", async () => {
+  await seedUsers();
+  const ts = pastDate(10000);
+  const designatedUid = "hehm15loIYfBhil4tOHVp8fCj4R2";
+  const designatedEmail = "hunainhaider811@gmail.com";
+  const designatedDb = testEnv.authenticatedContext(designatedUid, {
+    email: designatedEmail,
+    email_verified: false,
+  }).firestore();
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+
+  // Primary owner CANNOT self-create users/{uid} with role == 'customer'
+  await assertFails(
+    designatedDb.collection("users").doc(designatedUid).set({
+      uid: designatedUid,
+      fullName: "Hunain Haider",
+      email: designatedEmail,
+      role: "customer",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Primary owner initializes valid owner users/{uid} & admins/{uid}
+  await assertSucceeds(
+    designatedDb.collection("admins").doc(designatedUid).set({
+      uid: designatedUid,
+      fullName: "Hunain Haider",
+      email: designatedEmail,
+      role: "owner",
+      accountStatus: "active",
+      permissions: { customers: true, riders: true, orders: true, payments: true },
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    designatedDb.collection("users").doc(designatedUid).set({
+      uid: designatedUid,
+      fullName: "Hunain Haider",
+      email: designatedEmail,
+      role: "owner",
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Primary owner CANNOT downgrade own users/{uid} back to 'customer'
+  await assertFails(
+    designatedDb.collection("users").doc(designatedUid).update({
+      role: "customer",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Primary owner CANNOT self-create customers/{ownerUid}
+  await assertFails(
+    designatedDb.collection("customers").doc(designatedUid).set({
+      uid: designatedUid,
+      fullName: "Hunain Haider",
+      email: designatedEmail,
+      dailyBottleQuantity: 2,
+      paymentPlan: "monthly",
+      bottleRate: 0,
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Active rider CANNOT self-create customers/{riderUid}
+  await assertFails(
+    riderDb.collection("customers").doc(RIDER_UID).set({
+      uid: RIDER_UID,
+      fullName: "Bob Rider",
+      email: "bob@example.com",
+      dailyBottleQuantity: 1,
+      paymentPlan: "daily",
+      bottleRate: 0,
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Simulate legacy stray customers/{ownerUid} doc -> primary owner CAN delete it
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("customers").doc(designatedUid).set({
+      uid: designatedUid,
+      fullName: "Hunain Haider",
+      email: designatedEmail,
+      dailyBottleQuantity: 1,
+      paymentPlan: "monthly",
+      bottleRate: 0,
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+  await assertSucceeds(designatedDb.collection("customers").doc(designatedUid).delete());
+
+  // Primary owner CAN create a legitimate customer profile for a different UID
+  await assertSucceeds(
+    designatedDb.collection("customers").doc("legit_customer_888").set({
+      uid: "legit_customer_888",
+      fullName: "Legit Customer",
+      email: "legit@example.com",
+      dailyBottleQuantity: 2,
+      paymentPlan: "monthly",
+      bottleRate: 120,
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});

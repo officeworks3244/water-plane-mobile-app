@@ -1,0 +1,6 @@
+{
+  "name": "The Mineral Water Shop",
+  "description": "Drink Healthy & Pure — Water Plant Management System for customers, delivery riders, and plant owners.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
