@@ -205,7 +205,6 @@ fun OwnerPaymentsConsoleScreen(
     onUpdateRate = viewModel::updateBottleRate,
     onGenerateBill = viewModel::generateMonthlyBillForCustomer,
     onSubmitHandover = viewModel::submitRiderHandover,
-    onSaveCustomer = { doc, isNew -> operationsViewModel?.saveCustomer(doc, isNew) },
     onToggleCustomerStatus = { uid, st -> operationsViewModel?.updateCustomerStatus(uid, st) },
     onAssignCustomerRider = { cust, rider -> operationsViewModel?.assignCustomerToRider(cust, rider) },
     onCreateRider = { name, email, pass, phone, area -> operationsViewModel?.createRiderAccount(name, email, pass, phone, area) },
@@ -258,7 +257,6 @@ fun OwnerPaymentsConsoleContent(
   onUpdateRate: (String, Double) -> Unit,
   onGenerateBill: (CustomerProfileDoc, String, Double) -> Unit,
   onSubmitHandover: (String, Double, String, String) -> Unit,
-  onSaveCustomer: (CustomerProfileDoc, Boolean) -> Unit = { _, _ -> },
   onToggleCustomerStatus: (String, String) -> Unit = { _, _ -> },
   onAssignCustomerRider: (CustomerProfileDoc, RiderProfileDoc) -> Unit = { _, _ -> },
   onCreateRider: (String, String, String, String?, String) -> Unit = { _, _, _, _, _ -> },
@@ -522,7 +520,6 @@ fun OwnerPaymentsConsoleContent(
               payments = payments,
               isProcessing = actionState.isProcessing,
               horizontalPadding = horizontalPadding,
-              onSaveCustomer = onSaveCustomer,
               onToggleStatus = onToggleCustomerStatus,
               onAssignRider = onAssignCustomerRider,
             )
