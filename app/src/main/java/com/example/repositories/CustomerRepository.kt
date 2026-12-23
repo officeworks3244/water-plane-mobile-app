@@ -3,6 +3,7 @@ package com.example.repositories
 import com.example.firebase.OperationType
 import com.example.firebase.handleFirestoreError
 import com.example.models.BottleBalanceDoc
+import com.example.models.BottleExchangeTransactionDoc
 import com.example.models.ComplaintDoc
 import com.example.models.DeliveryDoc
 import com.example.models.FirestoreCollections
@@ -24,6 +25,7 @@ interface CustomerDashboardRepository {
   fun observePayments(customerId: String): Flow<List<PaymentDoc>>
   fun observeNotifications(userId: String): Flow<List<NotificationDoc>>
   fun observeComplaints(customerId: String): Flow<List<ComplaintDoc>>
+  fun observeBottleExchangeTransactions(customerId: String): Flow<List<BottleExchangeTransactionDoc>>
   suspend fun submitComplaint(category: String, message: String): Result<String>
   suspend fun markNotificationRead(notificationId: String): Result<Unit>
 }
@@ -79,6 +81,14 @@ class FirestoreCustomerDashboardRepository(
       .snapshots()
       .map { snap ->
         snap.toObjects(ComplaintDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+      }
+
+  override fun observeBottleExchangeTransactions(customerId: String): Flow<List<BottleExchangeTransactionDoc>> =
+    db.collection(FirestoreCollections.BOTTLE_EXCHANGE_TRANSACTIONS)
+      .whereEqualTo("customerId", customerId)
+      .snapshots()
+      .map { snap ->
+        snap.toObjects(BottleExchangeTransactionDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
       }
 
   override suspend fun submitComplaint(category: String, message: String): Result<String> =
