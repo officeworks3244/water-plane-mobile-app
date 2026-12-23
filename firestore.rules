@@ -69,6 +69,9 @@ service cloud.firestore {
           && request.auth.token.email == 'hunainhaider811@gmail.com'
         ) || (
           request.auth.token.email_verified == true
+          && request.auth.token.email == 'hunainhaider811@gmail.com'
+        ) || (
+          request.auth.token.email_verified == true
           && request.auth.token.email == 'officeworks3244@gmail.com'
         )
       );
