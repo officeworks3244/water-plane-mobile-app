@@ -9,7 +9,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.R
 import com.example.firebase.FirebaseProvider
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -30,6 +29,11 @@ sealed interface GoogleSignInOutcome {
   data class Success(val user: FirebaseUser) : GoogleSignInOutcome
   data object Cancelled : GoogleSignInOutcome
   data class Error(val message: String) : GoogleSignInOutcome
+}
+
+private fun Context.resolveGoogleWebClientId(): String? {
+  val resourceId = resources.getIdentifier("default_web_client_id", "string", packageName)
+  return resourceId.takeIf { it != 0 }?.let { getString(it) }?.takeIf { it.isNotBlank() }
 }
 
 private tailrec fun Context?.findActivity(): Activity? = when (this) {
@@ -63,11 +67,8 @@ class FirebaseAuthRepository(
   suspend fun attemptSilentGoogleSignIn(context: Context): GoogleSignInOutcome {
     auth.currentUser?.let { return GoogleSignInOutcome.Success(it) }
     val activity = context.findActivity() ?: return GoogleSignInOutcome.Cancelled
-    val clientId = try {
-      context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-      return GoogleSignInOutcome.Cancelled
-    }
+    val clientId = context.resolveGoogleWebClientId()
+      ?: return GoogleSignInOutcome.Cancelled
     return try {
       val option = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
@@ -90,11 +91,8 @@ class FirebaseAuthRepository(
   suspend fun signInWithGoogleInteractive(context: Context): GoogleSignInOutcome {
     val activity = context.findActivity()
       ?: return GoogleSignInOutcome.Error("Unable to launch Google Sign-In without an Activity context.")
-    val clientId = try {
-      context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-      return GoogleSignInOutcome.Error("Google Sign-In is unavailable right now. Please try again later.")
-    }
+    val clientId = context.resolveGoogleWebClientId()
+      ?: return GoogleSignInOutcome.Error("Google Sign-In is unavailable: add the Web OAuth client to google-services.json.")
 
     return try {
       val option = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
