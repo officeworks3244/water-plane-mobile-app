@@ -223,6 +223,10 @@ fun AquaFlowNavHost(
             isRegistration = true,
           )
         },
+        onValidatedEmailPassword = { draft, password ->
+          authViewModel?.saveRegistrationDraft(draft)
+          authViewModel?.registerCustomerWithEmailPassword(draft, password)
+        },
       )
     }
 
