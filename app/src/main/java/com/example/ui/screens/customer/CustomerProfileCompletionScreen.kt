@@ -23,9 +23,12 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -99,6 +102,7 @@ fun CustomerProfileCompletionScreen(
   var selectedPlan by rememberSaveable { mutableStateOf(PaymentPlan.MONTHLY) }
   var quantityText by rememberSaveable { mutableStateOf("2") }
   var selectedSlot by rememberSaveable { mutableStateOf(DeliveryTimeSlot.MORNING) }
+  var currentStep by rememberSaveable { mutableIntStateOf(0) }
 
   var fullNameErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var phoneErr by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -160,7 +164,16 @@ fun CustomerProfileCompletionScreen(
       CustomerPageHeader(
         eyebrow = localizedString(R.string.complete_profile_eyebrow),
         title = localizedString(R.string.complete_profile_title),
-        subtitle = localizedString(R.string.complete_profile_subtitle),
+        subtitle = "Complete your profile in a few simple steps.",
+      )
+      Text(
+        text = "Step ${currentStep + 1} of 3",
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+        color = MaterialTheme.colorScheme.onBackground,
+      )
+      LinearProgressIndicator(
+        progress = { (currentStep + 1) / 3f },
+        modifier = Modifier.fillMaxWidth().height(8.dp),
       )
 
       if (!actionMessage.isNullOrBlank()) {
@@ -171,7 +184,7 @@ fun CustomerProfileCompletionScreen(
         )
       }
 
-      SectionCard(
+      if (currentStep == 0) SectionCard(
         title = localizedString(R.string.complete_profile_verified_email),
         icon = Icons.Outlined.PersonOutline,
       ) {
@@ -212,7 +225,7 @@ fun CustomerProfileCompletionScreen(
         }
       }
 
-      SectionCard(
+      if (currentStep == 1) SectionCard(
         title = localizedString(R.string.profile_addresses_title),
         icon = Icons.Outlined.LocationOn,
       ) {
@@ -270,7 +283,7 @@ fun CustomerProfileCompletionScreen(
         }
       }
 
-      SectionCard(
+      if (currentStep == 2) SectionCard(
         title = localizedString(R.string.prefs_title),
         icon = Icons.Outlined.Tune,
       ) {
@@ -294,18 +307,44 @@ fun CustomerProfileCompletionScreen(
         }
       }
 
-      AquaNoticeBanner(
-        kind = AuthNoticeKind.INFO,
-        title = strings.pricingAndBalancesTitle,
-        message = localizedString(R.string.prefs_owner_rate_note),
-      )
+      if (currentStep == 2) {
+        AquaNoticeBanner(
+          kind = AuthNoticeKind.INFO,
+          title = strings.pricingAndBalancesTitle,
+          message = localizedString(R.string.prefs_owner_rate_note),
+        )
+      }
 
-      AquaPrimaryButton(
-        text = localizedString(R.string.complete_profile_cta),
-        onClick = ::submit,
-        isLoading = isSaving,
-        testTag = "complete_profile_submit_button",
-      )
+      androidx.compose.foundation.layout.Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        if (currentStep > 0) {
+          AquaSecondaryButton(
+            text = "Back",
+            onClick = { currentStep-- },
+            modifier = Modifier.weight(1f),
+          )
+        }
+        if (currentStep < 2) {
+          AquaPrimaryButton(
+            text = "Continue",
+            onClick = {
+              focusManager.clearFocus()
+              currentStep++
+            },
+            modifier = Modifier.weight(1f),
+          )
+        } else {
+          AquaPrimaryButton(
+            text = localizedString(R.string.complete_profile_cta),
+            onClick = ::submit,
+            isLoading = isSaving,
+            modifier = Modifier.weight(1f),
+            testTag = "complete_profile_submit_button",
+          )
+        }
+      }
 
       AquaSecondaryButton(
         text = localizedString(R.string.profile_sign_out),
