@@ -90,11 +90,7 @@ fun AquaFlowNavHost(
         AccountRole.OWNER, AccountRole.ADMIN -> NavRoutes.ROUTE_OWNER_DASHBOARD
         AccountRole.RIDER -> NavRoutes.ROUTE_RIDER_DASHBOARD
         AccountRole.CUSTOMER -> {
-          if (signedIn.needsCustomerProfileCompletion) {
-            NavRoutes.ROUTE_CUSTOMER_PROFILE_COMPLETION
-          } else {
-            NavRoutes.ROUTE_CUSTOMER_PORTAL
-          }
+          NavRoutes.ROUTE_CUSTOMER_PORTAL
         }
       }
       val customerSubRoutes = setOf(
