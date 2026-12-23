@@ -107,6 +107,7 @@ fun CustomerPortalScreen(
   val deliveriesState by dashboardViewModel.deliveriesState.collectAsStateWithLifecycle()
   val dashboardPaymentsState by dashboardViewModel.paymentsState.collectAsStateWithLifecycle()
   val notificationsState by dashboardViewModel.notificationsState.collectAsStateWithLifecycle()
+  val complaintsState by dashboardViewModel.complaintsState.collectAsStateWithLifecycle()
 
   val liveCustomerState by userViewModel.customerState.collectAsStateWithLifecycle()
   val liveCustomerDoc = (liveCustomerState as? UiState.Success)?.data
@@ -394,6 +395,7 @@ fun CustomerPortalScreen(
               onFilterChange = dashboardViewModel::selectHistoryFilter,
               isLoading = historyLoading,
               errorMessage = historyError,
+              complaints = (complaintsState as? UiState.Success)?.data.orEmpty(),
             )
             CustomerTab.PROFILE -> CustomerProfileHubContent(
               snapshot = snapshot,
