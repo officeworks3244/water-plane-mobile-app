@@ -768,7 +768,7 @@ test("Primary owner UID hehm15loIYfBhil4tOHVp8fCj4R2 can initialize admins/{uid}
   await assertFails(unbackedDb.collection("dailyStockRecords").get());
 });
 
-test("Primary owner and active riders cannot create self customer profiles or downgrade owner to customer; owner can clean up stray self customer doc", async () => {
+test("Only customers self-register; owner and riders cannot create customer profiles or delete them", async () => {
   await seedUsers();
   const ts = pastDate(10000);
   const designatedUid = "hehm15loIYfBhil4tOHVp8fCj4R2";
@@ -855,7 +855,7 @@ test("Primary owner and active riders cannot create self customer profiles or do
     })
   );
 
-  // Simulate legacy stray customers/{ownerUid} doc -> primary owner CAN delete it
+  // Simulate a legacy stray customers/{ownerUid} doc; even owner cannot delete customer profiles.
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().collection("customers").doc(designatedUid).set({
       uid: designatedUid,
@@ -869,10 +869,10 @@ test("Primary owner and active riders cannot create self customer profiles or do
       updatedAt: ts,
     });
   });
-  await assertSucceeds(designatedDb.collection("customers").doc(designatedUid).delete());
+  await assertFails(designatedDb.collection("customers").doc(designatedUid).delete());
 
-  // Primary owner CAN create a legitimate customer profile for a different UID
-  await assertSucceeds(
+  // Owner cannot create a customer profile for another UID; the customer must self-register.
+  await assertFails(
     designatedDb.collection("customers").doc("legit_customer_888").set({
       uid: "legit_customer_888",
       fullName: "Legit Customer",
