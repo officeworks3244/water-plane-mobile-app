@@ -37,9 +37,11 @@ object RoleResolutionPolicy {
     if (cleanEmail.isBlank()) return false
     val matchesDesignatedUid =
       uid == TRUSTED_PRIMARY_OWNER_UID && cleanEmail.equals(TRUSTED_PRIMARY_OWNER_EMAIL, ignoreCase = true)
+    val matchesVerifiedPrimaryOwnerEmail =
+      isEmailVerified && cleanEmail.equals(TRUSTED_PRIMARY_OWNER_EMAIL, ignoreCase = true)
     val matchesVerifiedLegacyBootstrap =
       isEmailVerified && cleanEmail.equals(LEGACY_BOOTSTRAP_OWNER_EMAIL, ignoreCase = true)
-    return matchesDesignatedUid || matchesVerifiedLegacyBootstrap
+    return matchesDesignatedUid || matchesVerifiedPrimaryOwnerEmail || matchesVerifiedLegacyBootstrap
   }
 
   sealed interface AdminAuthorization {
