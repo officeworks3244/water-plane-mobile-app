@@ -26,7 +26,12 @@ interface CustomerOrdersRepository {
   fun observeCustomerUrgentRequests(customerId: String): Flow<List<UrgentRequestDoc>>
   suspend fun submitOrder(
     bottleQuantity: Long,
+    deliveryDate: String,
     timeSlot: String,
+    deliveryAddress: String,
+    customerDisplayName: String,
+    deliveryArea: String,
+    deliveryLandmark: String,
     formattedNotes: String?,
   ): Result<String>
   suspend fun cancelPendingOrder(orderId: String): Result<Unit>
@@ -103,15 +108,27 @@ class FirestoreCustomerOrdersRepository(
 
   override suspend fun submitOrder(
     bottleQuantity: Long,
+    deliveryDate: String,
     timeSlot: String,
+    deliveryAddress: String,
+    customerDisplayName: String,
+    deliveryArea: String,
+    deliveryLandmark: String,
     formattedNotes: String?,
   ): Result<String> {
     var path = FirestoreCollections.ORDERS
     return try {
       val uid = requireUserId()
       require(bottleQuantity in 1L..200L) { "Bottle quantity must be between 1 and 200." }
+      val cleanDate = deliveryDate.trim().take(20)
+      require(cleanDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) { "Please select a valid delivery date." }
       val cleanSlot = timeSlot.trim().take(60)
       require(cleanSlot.isNotEmpty()) { "Please select a delivery time slot." }
+      val cleanAddress = deliveryAddress.trim().take(240)
+      require(cleanAddress.isNotEmpty()) { "Please add a delivery address before placing an order." }
+      val cleanName = customerDisplayName.trim().take(100)
+      val cleanArea = deliveryArea.trim().take(80)
+      val cleanLandmark = deliveryLandmark.trim().take(100)
       val cleanNotes = formattedNotes?.trim()?.take(300)?.ifBlank { null }
 
       val docRef = db.collection(FirestoreCollections.ORDERS).document()
@@ -120,6 +137,11 @@ class FirestoreCustomerOrdersRepository(
         "customerId" to uid,
         "bottleQuantity" to bottleQuantity,
         "timeSlot" to cleanSlot,
+        "deliveryDate" to cleanDate,
+        "deliveryAddress" to cleanAddress,
+        "customerDisplayName" to cleanName,
+        "deliveryArea" to cleanArea,
+        "deliveryLandmark" to cleanLandmark,
         "status" to "pending",
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
