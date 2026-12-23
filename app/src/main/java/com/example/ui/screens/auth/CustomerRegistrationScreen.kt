@@ -49,6 +49,7 @@ import com.example.R
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaNoticeBanner
+import com.example.components.AquaPasswordField
 import com.example.components.AquaPrimaryButton
 import com.example.components.AquaTextField
 import com.example.components.CustomerPageHeader
@@ -64,8 +65,7 @@ import com.example.utils.Validators
 
 /**
  * Customer-only registration screen.
- * Preserves Google Sign-In authentication (Email/Password provider is not enabled in Firebase Console,
- * so password/confirm password fields are honestly omitted rather than faked).
+ * Supports Firebase Email/Password registration and Google Sign-In.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -76,6 +76,7 @@ fun CustomerRegistrationScreen(
   onBack: () -> Unit,
   onNavigateToLogin: () -> Unit,
   onValidatedGoogleSignIn: (CustomerRegistrationDraft) -> Unit,
+  onValidatedEmailPassword: (CustomerRegistrationDraft, String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val focusManager = LocalFocusManager.current
@@ -87,6 +88,12 @@ fun CustomerRegistrationScreen(
   var addressLine by rememberSaveable { mutableStateOf(initialDraft.addressLine) }
   var area by rememberSaveable { mutableStateOf(initialDraft.area) }
   var landmark by rememberSaveable { mutableStateOf(initialDraft.landmark) }
+  var password by rememberSaveable { mutableStateOf("") }
+  var confirmPassword by rememberSaveable { mutableStateOf("") }
+  var passwordVisible by rememberSaveable { mutableStateOf(false) }
+  var confirmPasswordVisible by rememberSaveable { mutableStateOf(false) }
+  var passwordError by rememberSaveable { mutableStateOf<String?>(null) }
+  var confirmPasswordError by rememberSaveable { mutableStateOf<String?>(null) }
 
   var fullNameErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var emailErr by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -96,7 +103,7 @@ fun CustomerRegistrationScreen(
   var areaErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var landmarkErr by rememberSaveable { mutableStateOf<Int?>(null) }
 
-  fun validateAndContinue() {
+  fun validatedDraft(): CustomerRegistrationDraft? {
     focusManager.clearFocus()
     fullNameErr = Validators.validateFullName(fullName)
     emailErr = Validators.validateEmailOptional(email)
@@ -106,21 +113,31 @@ fun CustomerRegistrationScreen(
       ?: Validators.validateCombinedAddressLength(streetHouse, addressLine, landmark)
     areaErr = Validators.validateArea(area)
     landmarkErr = Validators.validateLandmark(landmark)
+    if (listOf(fullNameErr, emailErr, phoneErr, streetErr, addressErr, areaErr, landmarkErr).any { it != null }) return null
+    return CustomerRegistrationDraft(
+      fullName = fullName.trim(),
+      email = email.trim(),
+      phone = phone.trim(),
+      streetHouseNumber = streetHouse.trim(),
+      addressLine = addressLine.trim(),
+      area = area.trim(),
+      landmark = landmark.trim(),
+    )
+  }
 
-    val valid = listOf(fullNameErr, emailErr, phoneErr, streetErr, addressErr, areaErr, landmarkErr)
-      .all { it == null }
-    if (valid) {
-      onValidatedGoogleSignIn(
-        CustomerRegistrationDraft(
-          fullName = fullName.trim(),
-          email = email.trim(),
-          phone = phone.trim(),
-          streetHouseNumber = streetHouse.trim(),
-          addressLine = addressLine.trim(),
-          area = area.trim(),
-          landmark = landmark.trim(),
-        ),
-      )
+  fun validateAndContinue() {
+    validatedDraft()?.let(onValidatedGoogleSignIn)
+  }
+
+  fun validateAndRegisterWithEmail() {
+    val draft = validatedDraft() ?: return
+    passwordError = when {
+      password.length < 8 -> "Password must contain at least 8 characters."
+      else -> null
+    }
+    confirmPasswordError = if (confirmPassword != password) "Passwords do not match." else null
+    if (passwordError == null && confirmPasswordError == null) {
+      onValidatedEmailPassword(draft, password)
     }
   }
 
@@ -215,6 +232,34 @@ fun CustomerRegistrationScreen(
       }
 
       SectionCard(
+        title = "Create your password",
+        icon = Icons.Outlined.Email,
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          AquaPasswordField(
+            label = "Password",
+            value = password,
+            onValueChange = { password = it; passwordError = null },
+            placeholder = "At least 8 characters",
+            passwordVisible = passwordVisible,
+            onToggleVisibility = { passwordVisible = !passwordVisible },
+            errorText = passwordError,
+            testTag = "reg_password_input",
+          )
+          AquaPasswordField(
+            label = "Confirm password",
+            value = confirmPassword,
+            onValueChange = { confirmPassword = it; confirmPasswordError = null },
+            placeholder = "Enter password again",
+            passwordVisible = confirmPasswordVisible,
+            onToggleVisibility = { confirmPasswordVisible = !confirmPasswordVisible },
+            errorText = confirmPasswordError,
+            testTag = "reg_confirm_password_input",
+          )
+        }
+      }
+
+      SectionCard(
         title = strings.ordersAddressSelectLabel,
         icon = Icons.Outlined.LocationOn,
       ) {
@@ -279,8 +324,8 @@ fun CustomerRegistrationScreen(
       )
 
       AquaPrimaryButton(
-        text = localizedString(R.string.reg_continue_google_cta),
-        onClick = ::validateAndContinue,
+        text = "Create account with email",
+        onClick = ::validateAndRegisterWithEmail,
         isLoading = isAuthenticating,
         testTag = "reg_submit_button",
       )
