@@ -93,7 +93,8 @@ fun CustomerProfileHubContent(
   val language = LocalAppLanguage.current
   val isLive = authenticatedUser != null
   val profileFields = listOf(
-    liveCustomerDoc?.fullName?.isNotBlank() == true,
+    (liveCustomerDoc?.fullName ?: authenticatedUser?.fullName).orEmpty().isNotBlank(),
+    (liveCustomerDoc?.email ?: authenticatedUser?.email).orEmpty().isNotBlank(),
     liveCustomerDoc?.phone?.isNotBlank() == true,
     liveCustomerDoc?.address?.isNotBlank() == true,
     liveCustomerDoc?.area?.isNotBlank() == true,
@@ -102,11 +103,7 @@ fun CustomerProfileHubContent(
     (liveCustomerDoc?.dailyBottleQuantity ?: 0L) > 0L,
     liveCustomerDoc?.preferredTimeSlot?.isNotBlank() == true,
   )
-  val profileCompletionPercent = if (liveCustomerDoc == null) {
-    if (authenticatedUser?.fullName?.isNotBlank() == true && authenticatedUser.email.isNotBlank()) 20 else 10
-  } else {
-    profileFields.count { it } * 100 / profileFields.size
-  }
+  val profileCompletionPercent = profileFields.count { it } * 100 / profileFields.size
 
   val displayName = liveCustomerDoc?.fullName ?: authenticatedUser?.fullName ?: snapshot.profile.customerName
   val email = bidiLtr(liveCustomerDoc?.email ?: authenticatedUser?.email ?: strings.notProvidedYet, language)
@@ -258,7 +255,7 @@ fun CustomerProfileHubContent(
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onBackground,
               )
-              if (liveCustomerDoc == null || profileCompletionPercent < 100) {
+              if (liveCustomerDoc == null) {
                 PrimaryButton(
                   text = localizedString(R.string.profile_complete_now),
                   onClick = onCompleteProfile,
