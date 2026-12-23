@@ -508,8 +508,10 @@ class AquaFlowPhase9Test {
     }
 
     composeTestRule.onNodeWithTag("owner_handover_date_input").performTextReplacement("2026-12-21")
+    composeTestRule.onNodeWithTag("owner_handover_daily_sale_total").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Daily Bottle Sale Cash").assertIsDisplayed()
     composeTestRule.onNodeWithText("PKR 750").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_handover_monthly_bill_total").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Monthly Bill Cash").assertIsDisplayed()
     composeTestRule.onNodeWithText("PKR 2,500").assertIsDisplayed()
     composeTestRule.onNodeWithTag("owner_handover_total_expected").performScrollTo().assertIsDisplayed()

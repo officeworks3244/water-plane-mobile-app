@@ -10,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -44,11 +42,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,6 +65,8 @@ import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaBrandMark
 import com.example.components.AquaErrorView
+import com.example.components.AquaFloatingBottomBar
+import com.example.components.AquaFloatingNavItem
 import com.example.components.AquaLanguageSelector
 import com.example.components.AquaSecondaryButton
 import com.example.components.adaptiveHorizontalPadding
@@ -270,58 +266,37 @@ fun RiderPortalScreen(
         }
       },
       bottomBar = {
-        Surface(
-          modifier = Modifier.fillMaxWidth(),
-          color = MaterialTheme.colorScheme.surface,
-          shadowElevation = 6.dp,
-          border = BorderStroke(0.5.dp, extended.subtleBorder),
-        ) {
-          NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-          ) {
-            RiderTab.entries.forEach { tab ->
-              val selected = selectedTab == tab
-              val icon = when (tab) {
-                RiderTab.DASHBOARD -> if (selected) Icons.Rounded.Dashboard else Icons.Outlined.Dashboard
-                RiderTab.DELIVERIES -> if (selected) Icons.Rounded.LocalShipping else Icons.Outlined.LocalShipping
-                RiderTab.STOCK -> if (selected) Icons.Rounded.Inventory2 else Icons.Outlined.Inventory2
-                RiderTab.PROFILE -> if (selected) Icons.Rounded.Badge else Icons.Outlined.Badge
-              }
-              val tabLabel = strings.riderTabLabel(tab)
-              NavigationBarItem(
-                selected = selected,
-                onClick = { viewModel.selectTab(tab) },
-                icon = {
-                  Icon(
-                    imageVector = icon,
-                    contentDescription = tabLabel,
-                    modifier = Modifier.size(22.dp),
-                  )
-                },
-                label = {
-                  Text(
-                    text = tabLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                  selectedIconColor = MaterialTheme.colorScheme.primary,
-                  selectedTextColor = MaterialTheme.colorScheme.primary,
-                  unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                  unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                  indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                ),
-                modifier = Modifier.testTag("rider_nav_${tab.name.lowercase()}"),
-              )
-            }
+        fun riderNavItem(tab: RiderTab): AquaFloatingNavItem {
+          val (selectedIcon, unselectedIcon) = when (tab) {
+            RiderTab.DASHBOARD -> Icons.Rounded.Dashboard to Icons.Outlined.Dashboard
+            RiderTab.DELIVERIES -> Icons.Rounded.LocalShipping to Icons.Outlined.LocalShipping
+            RiderTab.STOCK -> Icons.Rounded.Inventory2 to Icons.Outlined.Inventory2
+            RiderTab.PROFILE -> Icons.Rounded.Badge to Icons.Outlined.Badge
           }
+          val key = tab.name.lowercase()
+          return AquaFloatingNavItem(
+            label = strings.riderTabLabel(tab),
+            selectedIcon = selectedIcon,
+            unselectedIcon = unselectedIcon,
+            isSelected = selectedTab == tab,
+            onClick = { viewModel.selectTab(tab) },
+            testTag = "rider_nav_$key",
+            dotTestTag = "rider_dot_$key",
+          )
         }
+
+        AquaFloatingBottomBar(
+          leftItems = listOf(
+            riderNavItem(RiderTab.DASHBOARD),
+            riderNavItem(RiderTab.DELIVERIES),
+          ),
+          rightItems = listOf(
+            riderNavItem(RiderTab.STOCK),
+            riderNavItem(RiderTab.PROFILE),
+          ),
+          centerItem = null,
+          barTestTag = "rider_floating_bottom_bar",
+        )
       },
     ) { innerPadding ->
       Crossfade(

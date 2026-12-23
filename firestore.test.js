@@ -886,3 +886,18 @@ test("Only customers self-register; owner and riders cannot create customer prof
     })
   );
 });
+
+test("Primary owner UID hehm15loIYfBhil4tOHVp8fCj4R2 can list riderDutyRecords and riderLocations; customers are denied", async () => {
+  await seedUsers();
+  const designatedUid = "hehm15loIYfBhil4tOHVp8fCj4R2";
+  const designatedDb = testEnv.authenticatedContext(designatedUid, {
+    email: "hunainhaider811@gmail.com",
+    email_verified: false,
+  }).firestore();
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+
+  await assertSucceeds(designatedDb.collection("riderDutyRecords").get());
+  await assertSucceeds(designatedDb.collection("riderLocations").get());
+  await assertFails(customerDb.collection("riderDutyRecords").get());
+  await assertFails(customerDb.collection("riderLocations").get());
+});

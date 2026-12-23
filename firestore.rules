@@ -63,16 +63,14 @@ service cloud.firestore {
     }
 
     function isTrustedBootstrapOwner() {
-      return isSignedIn() && (
+      return isSignedIn() && ('email' in request.auth.token) && (
         (
           request.auth.uid == 'hehm15loIYfBhil4tOHVp8fCj4R2'
           && request.auth.token.email == 'hunainhaider811@gmail.com'
         ) || (
-          request.auth.token.email_verified == true
-          && request.auth.token.email == 'hunainhaider811@gmail.com'
-        ) || (
-          request.auth.token.email_verified == true
-          && request.auth.token.email == 'officeworks3244@gmail.com'
+          ('email_verified' in request.auth.token)
+          && request.auth.token.email_verified == true
+          && request.auth.token.email in ['hunainhaider811@gmail.com', 'officeworks3244@gmail.com']
         )
       );
     }

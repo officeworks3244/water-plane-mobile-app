@@ -1,6 +1,5 @@
 package com.example.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,13 +7,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -35,9 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -166,57 +158,35 @@ fun CustomBottomNavigation(
   onTabSelected: (CustomerTab) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
 
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    color = MaterialTheme.colorScheme.surface,
-    shadowElevation = 6.dp,
-    border = BorderStroke(0.5.dp, extended.subtleBorder),
-  ) {
-    NavigationBar(
-      containerColor = MaterialTheme.colorScheme.surface,
-      contentColor = MaterialTheme.colorScheme.primary,
-      tonalElevation = 0.dp,
-      windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-    ) {
-      CustomerTab.entries.forEach { tab ->
-        val selected = tab == selectedTab
-        val (selectedIcon, unselectedIcon) = tabVisuals(tab)
-        val tabLabel = strings.customerTabLabel(tab)
-        NavigationBarItem(
-          selected = selected,
-          onClick = { onTabSelected(tab) },
-          icon = {
-            Icon(
-              imageVector = if (selected) selectedIcon else unselectedIcon,
-              contentDescription = tabLabel,
-              modifier = Modifier.size(23.dp),
-            )
-          },
-          label = {
-            Text(
-              text = tabLabel,
-              style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-              ),
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          },
-          colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = MaterialTheme.colorScheme.primary,
-            selectedTextColor = MaterialTheme.colorScheme.primary,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-          ),
-          modifier = Modifier.testTag("bottom_nav_${tab.name.lowercase()}"),
-        )
-      }
-    }
+  fun navItem(tab: CustomerTab): AquaFloatingNavItem {
+    val visuals = tabVisuals(tab)
+    val key = tab.name.lowercase()
+    return AquaFloatingNavItem(
+      label = strings.customerTabLabel(tab),
+      selectedIcon = visuals.selectedIcon,
+      unselectedIcon = visuals.unselectedIcon,
+      isSelected = tab == selectedTab,
+      onClick = { onTabSelected(tab) },
+      testTag = "bottom_nav_$key",
+      dotTestTag = "bottom_dot_$key",
+    )
   }
+
+  AquaFloatingBottomBar(
+    leftItems = listOf(
+      navItem(CustomerTab.ORDERS),
+      navItem(CustomerTab.PAYMENTS),
+    ),
+    centerItem = navItem(CustomerTab.HOME),
+    rightItems = listOf(
+      navItem(CustomerTab.HISTORY),
+      navItem(CustomerTab.PROFILE),
+    ),
+    barTestTag = "customer_floating_bottom_bar",
+    modifier = modifier,
+  )
 }
 
 private data class TabVisuals(

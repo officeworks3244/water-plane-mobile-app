@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -25,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -56,10 +60,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +73,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -291,138 +298,180 @@ fun OwnerPaymentsConsoleContent(
     modifier = modifier,
   ) {
     BoxWithConstraints(
-      modifier = Modifier
-        .fillMaxSize()
-        .windowInsetsPadding(WindowInsets.safeDrawing)
-        .imePadding(),
+      modifier = Modifier.fillMaxSize(),
       contentAlignment = Alignment.TopCenter,
     ) {
       val isCompact = maxWidth < 340.dp
       val horizontalPadding = adaptiveHorizontalPadding(maxWidth, compact = 12.dp, standard = 16.dp, expanded = 24.dp)
+      val tabsRowState = rememberLazyListState()
 
-      Column(
-        modifier = Modifier
-          .fillMaxSize()
-          .widthIn(max = 960.dp),
-      ) {
-        // Opaque crisp top header & navigation strip so text never overlaps artwork splashes
-        Surface(
-          modifier = Modifier.fillMaxWidth(),
-          color = MaterialTheme.colorScheme.surface,
-          shadowElevation = 2.dp,
-        ) {
-          Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = horizontalPadding, vertical = 10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = strings.ownerConsoleTitle,
-                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.onSurface,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                  text = strings.ownerConsoleSubtitle(ownerName, pendingCount),
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-              IconButton(
-                onClick = onRetryDataLoad,
-                modifier = Modifier.testTag("owner_refresh_button"),
-              ) {
-                Icon(
-                  imageVector = Icons.Outlined.Refresh,
-                  contentDescription = strings.stateRetry,
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-              }
-              IconButton(
-                onClick = onSignOut,
-                modifier = Modifier.testTag("owner_sign_out_button"),
-              ) {
-                Icon(
-                  imageVector = Icons.AutoMirrored.Outlined.Logout,
-                  contentDescription = strings.riderSignOutCta,
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-              }
-              AquaLanguageSelector(compact = true)
-            }
-
-            if (!isAccountSuspended) {
-              LazyRow(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag("owner_tabs_row"),
-                contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                items(visibleTabs) { tab ->
-                  val isSelected = tab == effectiveTab
-                  val tabTitle = strings.ownerTabLabel(tab)
-                  FilterChip(
-                    selected = isSelected,
-                    onClick = { onSelectTab(tab) },
-                    leadingIcon = {
-                      Icon(
-                        imageVector = tabIcon(tab),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                      )
-                    },
-                    label = {
-                      val label = if (tab == OwnerConsoleTab.APPROVALS && pendingCount > 0) {
-                        "$tabTitle ($pendingCount)"
-                      } else {
-                        tabTitle
-                      }
-                      Text(label, fontWeight = FontWeight.SemiBold)
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                      containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                      labelColor = MaterialTheme.colorScheme.onSurface,
-                      iconColor = MaterialTheme.colorScheme.primary,
-                      selectedContainerColor = MaterialTheme.colorScheme.primary,
-                      selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                      selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                      enabled = true,
-                      selected = isSelected,
-                      borderColor = MaterialTheme.colorScheme.outline,
-                      selectedBorderColor = MaterialTheme.colorScheme.primary,
-                    ),
-                    modifier = Modifier
-                      .heightIn(min = 48.dp)
-                      .testTag("owner_tab_${tab.name.lowercase()}"),
-                  )
-                }
-              }
-            }
-            HorizontalDivider(color = extended.subtleBorder, thickness = 1.dp)
+      LaunchedEffect(effectiveTab, isAccountSuspended) {
+        if (!isAccountSuspended) {
+          val targetIndex = visibleTabs.indexOf(effectiveTab)
+          if (targetIndex >= 0) {
+            tabsRowState.animateScrollToItem(targetIndex)
           }
         }
+      }
 
-        if (isAccountSuspended) {
-          AquaErrorView(
-            title = strings.authAccessDenied,
-            subtitle = strings.ownerOnlyAdminCreationError,
-            retryLabel = strings.riderSignOutCta,
-            onRetry = onSignOut,
+      Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+          // Opaque crisp top header & navigation strip so text never overlaps artwork splashes
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 2.dp,
+          ) {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+              contentAlignment = Alignment.TopCenter,
+            ) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .widthIn(max = 960.dp),
+              ) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding, vertical = 10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = strings.ownerConsoleTitle,
+                      style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                      color = MaterialTheme.colorScheme.onSurface,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                      text = strings.ownerConsoleSubtitle(ownerName, pendingCount),
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                  IconButton(
+                    onClick = onRetryDataLoad,
+                    modifier = Modifier.testTag("owner_refresh_button"),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Outlined.Refresh,
+                      contentDescription = strings.stateRetry,
+                      tint = MaterialTheme.colorScheme.primary,
+                    )
+                  }
+                  IconButton(
+                    onClick = onSignOut,
+                    modifier = Modifier.testTag("owner_sign_out_button"),
+                  ) {
+                    Icon(
+                      imageVector = Icons.AutoMirrored.Outlined.Logout,
+                      contentDescription = strings.riderSignOutCta,
+                      tint = MaterialTheme.colorScheme.primary,
+                    )
+                  }
+                  AquaLanguageSelector(compact = true)
+                }
+
+                if (!isAccountSuspended) {
+                  LazyRow(
+                    state = tabsRowState,
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .testTag("owner_tabs_row"),
+                    contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    items(visibleTabs) { tab ->
+                      val isSelected = tab == effectiveTab
+                      val tabTitle = strings.ownerTabLabel(tab)
+                      FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectTab(tab) },
+                        leadingIcon = {
+                          Icon(
+                            imageVector = tabIcon(tab),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                          )
+                        },
+                        label = {
+                          val label = if (tab == OwnerConsoleTab.APPROVALS && pendingCount > 0) {
+                            "$tabTitle ($pendingCount)"
+                          } else {
+                            tabTitle
+                          }
+                          Text(label, fontWeight = FontWeight.SemiBold)
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                          containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                          labelColor = MaterialTheme.colorScheme.onSurface,
+                          iconColor = MaterialTheme.colorScheme.primary,
+                          selectedContainerColor = MaterialTheme.colorScheme.primary,
+                          selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                          selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                          enabled = true,
+                          selected = isSelected,
+                          borderColor = MaterialTheme.colorScheme.outline,
+                          selectedBorderColor = MaterialTheme.colorScheme.primary,
+                        ),
+                        modifier = Modifier
+                          .heightIn(min = 48.dp)
+                          .testTag("owner_tab_${tab.name.lowercase()}"),
+                      )
+                    }
+                  }
+                }
+                HorizontalDivider(color = extended.subtleBorder, thickness = 1.dp)
+              }
+            }
+          }
+        },
+        bottomBar = {
+          if (!isAccountSuspended) {
+            OwnerFloatingBottomBar(
+              selectedTab = effectiveTab,
+              onSelectTab = onSelectTab,
+            )
+          }
+        },
+      ) { innerPadding ->
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding)
+            .consumeWindowInsets(innerPadding)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .imePadding(),
+          contentAlignment = Alignment.TopCenter,
+        ) {
+          Column(
             modifier = Modifier
-              .padding(top = 16.dp)
-              .testTag("owner_suspended_banner"),
-          )
-        } else {
+              .fillMaxSize()
+              .widthIn(max = 960.dp),
+          ) {
+            if (isAccountSuspended) {
+              AquaErrorView(
+                title = strings.authAccessDenied,
+                subtitle = strings.ownerOnlyAdminCreationError,
+                retryLabel = strings.riderSignOutCta,
+                onRetry = onSignOut,
+                modifier = Modifier
+                  .padding(top = 16.dp)
+                  .testTag("owner_suspended_banner"),
+              )
+            } else {
           if (actionState.bannerMessage != null) {
             Box(modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 6.dp)) {
               AquaNoticeBanner(
@@ -636,6 +685,8 @@ fun OwnerPaymentsConsoleContent(
       }
     }
   }
+}
+}
 
   verifyTarget?.let { target ->
     VerifySubmissionDialog(

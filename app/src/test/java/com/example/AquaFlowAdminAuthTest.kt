@@ -2,9 +2,22 @@ package com.example
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -15,6 +28,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import com.example.components.AquaFloatingBottomBar
+import com.example.components.AquaFloatingNavItem
+import com.example.components.CustomBottomNavigation
 import com.example.models.AccountRole
 import com.example.models.AdminProfileDoc
 import com.example.models.AuditLogDoc
@@ -23,6 +39,7 @@ import com.example.models.CashCollectionDoc
 import com.example.models.ComplaintDoc
 import com.example.models.CustomerProfileDoc
 import com.example.models.CustomerRiderAssignmentDoc
+import com.example.models.CustomerTab
 import com.example.models.DailyStockRecordDoc
 import com.example.models.DeliveryDoc
 import com.example.models.LedgerEntryDoc
@@ -35,6 +52,7 @@ import com.example.models.RiderCashReconciliation
 import com.example.models.RiderDutyRecordDoc
 import com.example.models.RiderLocationDoc
 import com.example.models.RiderProfileDoc
+import com.example.models.RiderTab
 import com.example.models.RoleResolutionPolicy
 import com.example.models.UrgentRequestDoc
 import com.example.models.UserRole
@@ -43,6 +61,7 @@ import com.example.repositories.OwnerPaymentsRepository
 import com.example.ui.screens.auth.OwnerLoginScreen
 import com.example.ui.screens.owner.ConsoleSectionHeader
 import com.example.ui.screens.owner.OwnerDeliveriesTabContent
+import com.example.ui.screens.owner.OwnerFloatingBottomBar
 import com.example.ui.screens.owner.OwnerPaymentsConsoleContent
 import com.example.ui.theme.AquaBorderMedium
 import com.example.ui.theme.AquaFlowTheme
@@ -102,7 +121,6 @@ class AquaFlowAdminAuthTest {
     override fun observeRiderLocations(): Flow<List<RiderLocationDoc>> = MutableStateFlow(emptyList())
     override fun observeAssignments(): Flow<List<CustomerRiderAssignmentDoc>> = MutableStateFlow(emptyList())
     override fun observeAuditLogs(): Flow<List<AuditLogDoc>> = MutableStateFlow(emptyList())
-    override suspend fun saveCustomer(customer: CustomerProfileDoc, isNew: Boolean) = Result.success(Unit)
     override suspend fun updateCustomerStatus(uid: String, newStatus: String) = Result.success(Unit)
     override suspend fun assignCustomerToRider(customer: CustomerProfileDoc, rider: RiderProfileDoc) = Result.success(Unit)
     override suspend fun createRiderAccount(
@@ -404,13 +422,13 @@ class AquaFlowAdminAuthTest {
         Column(modifier = Modifier.width(240.dp)) {
           ConsoleSectionHeader(
             title = "Customers",
-            count = 0,
+            count = 3,
             actionLabel = "Add",
             onActionClick = {},
           )
           ConsoleSectionHeader(
             title = "Riders",
-            count = 0,
+            count = 2,
             actionLabel = "Add Rider",
             onActionClick = {},
           )
@@ -419,8 +437,9 @@ class AquaFlowAdminAuthTest {
     }
 
     composeTestRule.onNodeWithText("Customers").assertIsDisplayed()
-    composeTestRule.onNodeWithText("(0)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("(3)").assertIsDisplayed()
     composeTestRule.onNodeWithText("Riders").assertIsDisplayed()
+    composeTestRule.onNodeWithText("(2)").assertIsDisplayed()
     composeTestRule.onNodeWithText("Add").assertIsDisplayed()
     composeTestRule.onNodeWithText("Add Rider").assertIsDisplayed()
   }
@@ -696,5 +715,157 @@ class AquaFlowAdminAuthTest {
     assertFalse(RoleResolutionPolicy.isCustomerProfileAllowedForRole(AccountRole.OWNER))
     assertFalse(RoleResolutionPolicy.isCustomerProfileAllowedForRole(AccountRole.ADMIN))
     assertFalse(RoleResolutionPolicy.isCustomerProfileAllowedForRole(AccountRole.RIDER))
+  }
+
+  @Test
+  fun ownerFloatingBottomBar_staysSyncedWithTopChips_andClearsDotOnApprovalsAndRates() {
+    var selectedTab by mutableStateOf(OwnerConsoleTab.DASHBOARD)
+
+    composeTestRule.setContent {
+      AquaFlowTheme {
+        OwnerPaymentsConsoleContent(
+          ownerName = "Plant Owner",
+          isPrimaryOwner = true,
+          selectedTab = selectedTab,
+          actionState = OwnerActionState(),
+          customers = emptyList(),
+          submissions = emptyList(),
+          cashCollections = emptyList(),
+          monthlyBills = emptyList(),
+          handovers = emptyList(),
+          onSelectTab = { selectedTab = it },
+          onDismissBanner = {},
+          onVerifySubmission = { _, _ -> },
+          onRejectSubmission = { _, _ -> },
+          onUpdateRate = { _, _ -> },
+          onGenerateBill = { _, _, _ -> },
+          onSubmitHandover = { _, _, _, _ -> },
+          onSignOut = {},
+        )
+      }
+    }
+
+    // Bottom bar renders all 5 navigation targets; Dashboard starts active with center dot
+    composeTestRule.onNodeWithTag("owner_floating_bottom_bar").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_bottom_nav_customers").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_bottom_nav_riders").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_bottom_nav_dashboard").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_bottom_nav_deliveries").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_bottom_nav_stock").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_bottom_dot_dashboard").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_tab_dashboard").assertIsSelected()
+
+    // Tapping bottom items updates selectedTab, highlights matching top chip, and moves bottom dot
+    val syncedTabs = listOf(
+      OwnerConsoleTab.CUSTOMERS to "customers",
+      OwnerConsoleTab.RIDERS to "riders",
+      OwnerConsoleTab.DELIVERIES to "deliveries",
+      OwnerConsoleTab.STOCK to "stock",
+      OwnerConsoleTab.DASHBOARD to "dashboard",
+    )
+    for ((tab, key) in syncedTabs) {
+      composeTestRule.onNodeWithTag("owner_bottom_nav_$key").performClick()
+      composeTestRule.waitForIdle()
+      assertEquals(tab, selectedTab)
+      composeTestRule.onNodeWithTag("owner_bottom_dot_$key", useUnmergedTree = true).assertIsDisplayed()
+      composeTestRule.onNodeWithTag("owner_tabs_row").performScrollToNode(hasTestTag("owner_tab_$key"))
+      composeTestRule.onNodeWithTag("owner_tab_$key").assertIsSelected()
+    }
+
+    // Tapping Approvals or Rates on the top chip bar selects that chip and clears all bottom dots
+    for (topOnlyTab in listOf(OwnerConsoleTab.APPROVALS, OwnerConsoleTab.RATES)) {
+      val key = topOnlyTab.name.lowercase()
+      composeTestRule.onNodeWithTag("owner_tabs_row").performScrollToNode(hasTestTag("owner_tab_$key"))
+      composeTestRule.onNodeWithTag("owner_tab_$key").performClick()
+      composeTestRule.waitForIdle()
+      assertEquals(topOnlyTab, selectedTab)
+      composeTestRule.onNodeWithTag("owner_tab_$key").assertIsSelected()
+      for (dotKey in listOf("customers", "riders", "dashboard", "deliveries", "stock")) {
+        assertEquals(0, composeTestRule.onAllNodesWithTag("owner_bottom_dot_$dotKey", useUnmergedTree = true).fetchSemanticsNodes().size)
+      }
+    }
+  }
+
+  @Test
+  fun customerAndRiderFloatingBottomBars_renderWhiteAndBluePillAndUpdateTabs() {
+    var selectedCustomerTab by mutableStateOf(CustomerTab.HOME)
+    var selectedRiderTab by mutableStateOf(RiderTab.DASHBOARD)
+
+    composeTestRule.setContent {
+      AquaFlowTheme {
+        Column {
+          CustomBottomNavigation(
+            selectedTab = selectedCustomerTab,
+            onTabSelected = { selectedCustomerTab = it },
+          )
+          AquaFloatingBottomBar(
+            leftItems = listOf(
+              AquaFloatingNavItem(
+                label = "Dashboard",
+                selectedIcon = Icons.Rounded.Dashboard,
+                unselectedIcon = Icons.Outlined.Dashboard,
+                isSelected = selectedRiderTab == RiderTab.DASHBOARD,
+                onClick = { selectedRiderTab = RiderTab.DASHBOARD },
+                testTag = "rider_nav_dashboard",
+                dotTestTag = "rider_dot_dashboard",
+              ),
+              AquaFloatingNavItem(
+                label = "Deliveries",
+                selectedIcon = Icons.Rounded.LocalShipping,
+                unselectedIcon = Icons.Outlined.LocalShipping,
+                isSelected = selectedRiderTab == RiderTab.DELIVERIES,
+                onClick = { selectedRiderTab = RiderTab.DELIVERIES },
+                testTag = "rider_nav_deliveries",
+                dotTestTag = "rider_dot_deliveries",
+              ),
+            ),
+            rightItems = listOf(
+              AquaFloatingNavItem(
+                label = "Stock",
+                selectedIcon = Icons.Rounded.Inventory2,
+                unselectedIcon = Icons.Outlined.Inventory2,
+                isSelected = selectedRiderTab == RiderTab.STOCK,
+                onClick = { selectedRiderTab = RiderTab.STOCK },
+                testTag = "rider_nav_stock",
+                dotTestTag = "rider_dot_stock",
+              ),
+              AquaFloatingNavItem(
+                label = "Duty",
+                selectedIcon = Icons.Rounded.Badge,
+                unselectedIcon = Icons.Outlined.Badge,
+                isSelected = selectedRiderTab == RiderTab.PROFILE,
+                onClick = { selectedRiderTab = RiderTab.PROFILE },
+                testTag = "rider_nav_profile",
+                dotTestTag = "rider_dot_profile",
+              ),
+            ),
+            centerItem = null,
+            barTestTag = "rider_floating_bottom_bar",
+          )
+        }
+      }
+    }
+
+    // Customer floating bottom bar: Home raised center + Orders/Payments/History/Profile
+    composeTestRule.onNodeWithTag("customer_floating_bottom_bar").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("bottom_dot_home", useUnmergedTree = true).assertIsDisplayed()
+    for (tab in listOf(CustomerTab.ORDERS, CustomerTab.PAYMENTS, CustomerTab.HISTORY, CustomerTab.PROFILE, CustomerTab.HOME)) {
+      val key = tab.name.lowercase()
+      composeTestRule.onNodeWithTag("bottom_nav_$key").performClick()
+      composeTestRule.waitForIdle()
+      assertEquals(tab, selectedCustomerTab)
+      composeTestRule.onNodeWithTag("bottom_dot_$key", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    // Rider floating bottom bar: Dashboard/Deliveries/Stock/Profile
+    composeTestRule.onNodeWithTag("rider_floating_bottom_bar").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("rider_dot_dashboard", useUnmergedTree = true).assertIsDisplayed()
+    for (tab in listOf(RiderTab.DELIVERIES, RiderTab.STOCK, RiderTab.PROFILE, RiderTab.DASHBOARD)) {
+      val key = tab.name.lowercase()
+      composeTestRule.onNodeWithTag("rider_nav_$key").performClick()
+      composeTestRule.waitForIdle()
+      assertEquals(tab, selectedRiderTab)
+      composeTestRule.onNodeWithTag("rider_dot_$key", useUnmergedTree = true).assertIsDisplayed()
+    }
   }
 }
