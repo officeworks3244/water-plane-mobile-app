@@ -72,7 +72,6 @@ interface OwnerOperationsRepository {
   suspend fun recordRiderLoadedStock(riderId: String, loadedFullBottles: Long, fullReturned: Long? = null): Result<Unit>
   suspend fun sendRiderPasswordReset(email: String): Result<Unit>
 
-  suspend fun saveCustomer(customer: CustomerProfileDoc, isNew: Boolean): Result<Unit>
   suspend fun updateCustomerStatus(uid: String, newStatus: String): Result<Unit>
   suspend fun assignCustomerToRider(
     customer: CustomerProfileDoc,
@@ -352,53 +351,6 @@ class FirestoreOwnerOperationsRepository(
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {
-    Result.failure(e)
-  }
-
-  override suspend fun saveCustomer(customer: CustomerProfileDoc, isNew: Boolean): Result<Unit> = try {
-    val actorUid = requireActorUid()
-    require(customer.fullName.isNotBlank() && customer.email.isNotBlank()) {
-      "Customer name and email are required."
-    }
-    val docId = customer.uid.ifBlank {
-      db.collection(FirestoreCollections.CUSTOMERS).document().id
-    }
-    val payload = mutableMapOf<String, Any?>(
-      "uid" to docId,
-      "fullName" to customer.fullName.trim().take(100),
-      "email" to customer.email.trim().lowercase().take(160),
-      "phone" to customer.phone?.trim()?.take(32)?.ifBlank { null },
-      "address" to customer.address?.trim()?.take(240)?.ifBlank { null },
-      "area" to customer.area?.trim()?.take(80)?.ifBlank { null },
-      "landmark" to customer.landmark?.trim()?.take(100)?.ifBlank { null },
-      "assignedRiderId" to customer.assignedRiderId?.takeIf { it.isNotBlank() },
-      "dailyBottleQuantity" to customer.dailyBottleQuantity.coerceIn(0L, 200L),
-      "preferredTimeSlot" to (customer.preferredTimeSlot?.ifBlank { "Morning" } ?: "Morning"),
-      "paymentPlan" to if (customer.paymentPlan.equals("daily", true)) "daily" else "monthly",
-      "bottleRate" to customer.bottleRate.coerceIn(0.0, 10_000.0),
-      "accountStatus" to if (customer.accountStatus in listOf("active", "pending", "suspended")) customer.accountStatus else "active",
-      "updatedAt" to FieldValue.serverTimestamp(),
-    )
-    if (isNew) {
-      payload["createdAt"] = FieldValue.serverTimestamp()
-      db.collection(FirestoreCollections.CUSTOMERS).document(docId)
-        .set(payload.filterValues { it != null }).await()
-    } else {
-      db.collection(FirestoreCollections.CUSTOMERS).document(docId)
-        .set(payload.filterValues { it != null }, SetOptions.merge()).await()
-    }
-    writeAuditLog(
-      actorUid,
-      if (isNew) "create_customer" else "update_customer",
-      FirestoreCollections.CUSTOMERS,
-      docId,
-      "${if (isNew) "Added" else "Updated"} customer ${customer.fullName}",
-    )
-    Result.success(Unit)
-  } catch (e: CancellationException) {
-    throw e
-  } catch (e: Exception) {
-    handleFirestoreError(e, if (isNew) OperationType.CREATE else OperationType.UPDATE, FirestoreCollections.CUSTOMERS)
     Result.failure(e)
   }
 
