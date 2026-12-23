@@ -404,12 +404,20 @@ class AquaFlowAdminAuthTest {
       ),
     )
 
-    // 2. Same email under a different UID must NOT qualify as primary owner candidate
-    assertFalse(
+    // 2. The designated verified owner email remains trusted if Firebase issues a different UID.
+    assertTrue(
       RoleResolutionPolicy.isPrimaryOwnerBootstrapCandidate(
-        uid = "wrong_uid_attacker",
+        uid = "firebase_reissued_owner_uid",
         email = "hunainhaider811@gmail.com",
         isEmailVerified = true,
+      ),
+    )
+    // The same email is not trusted until Firebase confirms that it is verified.
+    assertFalse(
+      RoleResolutionPolicy.isPrimaryOwnerBootstrapCandidate(
+        uid = "firebase_reissued_owner_uid",
+        email = "hunainhaider811@gmail.com",
+        isEmailVerified = false,
       ),
     )
 
