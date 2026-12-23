@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,6 +92,21 @@ fun CustomerProfileHubContent(
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
   val isLive = authenticatedUser != null
+  val profileFields = listOf(
+    liveCustomerDoc?.fullName?.isNotBlank() == true,
+    liveCustomerDoc?.phone?.isNotBlank() == true,
+    liveCustomerDoc?.address?.isNotBlank() == true,
+    liveCustomerDoc?.area?.isNotBlank() == true,
+    liveCustomerDoc?.landmark?.isNotBlank() == true,
+    liveCustomerDoc?.paymentPlan?.isNotBlank() == true,
+    (liveCustomerDoc?.dailyBottleQuantity ?: 0L) > 0L,
+    liveCustomerDoc?.preferredTimeSlot?.isNotBlank() == true,
+  )
+  val profileCompletionPercent = if (liveCustomerDoc == null) {
+    if (authenticatedUser?.fullName?.isNotBlank() == true && authenticatedUser.email.isNotBlank()) 20 else 10
+  } else {
+    profileFields.count { it } * 100 / profileFields.size
+  }
 
   val displayName = liveCustomerDoc?.fullName ?: authenticatedUser?.fullName ?: snapshot.profile.customerName
   val email = bidiLtr(liveCustomerDoc?.email ?: authenticatedUser?.email ?: strings.notProvidedYet, language)
@@ -142,8 +158,8 @@ fun CustomerProfileHubContent(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
           text = localizedString(R.string.profile_screen_subtitle),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+          color = MaterialTheme.colorScheme.onBackground,
         )
       }
     }
@@ -209,17 +225,48 @@ fun CustomerProfileHubContent(
     // Index 2: Personal details & Management Actions (kept at index 2 so profile_exit_preview_button is at index 3 for test stability)
     item {
       Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (isLive && liveCustomerDoc == null) {
-          AquaNoticeBanner(
-            kind = AuthNoticeKind.PENDING_INTEGRATION,
-            title = localizedString(R.string.profile_missing_title),
-            message = localizedString(R.string.profile_missing_body),
-          )
-          PrimaryButton(
-            text = localizedString(R.string.profile_complete_now),
-            onClick = onCompleteProfile,
-            testTag = "profile_complete_now_button",
-          )
+        if (isLive) {
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, extended.subtleBorder),
+            shadowElevation = 1.dp,
+          ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                  text = "Profile completion",
+                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.weight(1f),
+                )
+                Text(
+                  text = "$profileCompletionPercent%",
+                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.primary,
+                )
+              }
+              LinearProgressIndicator(
+                progress = { profileCompletionPercent / 100f },
+                modifier = Modifier.fillMaxWidth().height(8.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primaryContainer,
+              )
+              Text(
+                text = if (profileCompletionPercent >= 100) "Your profile is complete" else "Complete your profile in 3 quick steps",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground,
+              )
+              if (liveCustomerDoc == null || profileCompletionPercent < 100) {
+                PrimaryButton(
+                  text = localizedString(R.string.profile_complete_now),
+                  onClick = onCompleteProfile,
+                  testTag = "profile_complete_now_button",
+                )
+              }
+            }
+          }
         }
 
         if (isLive && liveCustomerDoc != null) {
