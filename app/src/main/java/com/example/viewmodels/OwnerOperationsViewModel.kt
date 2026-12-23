@@ -208,16 +208,6 @@ class OwnerOperationsViewModel(
     }
   }
 
-  fun saveCustomer(customer: CustomerProfileDoc, isNew: Boolean) {
-    if (_opsBanner.value.isProcessing) return
-    _opsBanner.value = OwnerActionState(isProcessing = true)
-    viewModelScope.launch {
-      repository.saveCustomer(customer, isNew)
-        .onSuccess { _opsBanner.value = OwnerActionState(bannerMessage = if (isNew) "Customer added." else "Customer updated.") }
-        .onFailure { _opsBanner.value = OwnerActionState(bannerMessage = it.localizedMessage ?: "Failed to save customer.", isError = true) }
-    }
-  }
-
   fun updateCustomerStatus(uid: String, status: String) {
     if (_opsBanner.value.isProcessing) return
     _opsBanner.value = OwnerActionState(isProcessing = true)
