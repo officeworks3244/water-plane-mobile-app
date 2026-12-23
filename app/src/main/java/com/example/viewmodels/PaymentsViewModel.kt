@@ -1,6 +1,7 @@
 package com.example.viewmodels
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -18,6 +19,7 @@ import com.example.models.generatePaymentReference
 import com.example.repositories.CustomerPaymentsRepository
 import com.example.repositories.FirestoreCustomerPaymentsRepository
 import com.example.repositories.PaymentRulesConstraintException
+import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +47,7 @@ data class PaymentsActionState(
 
 class PaymentsViewModel(
   private val uid: String,
+  private val appContext: Context,
   private val repository: CustomerPaymentsRepository,
 ) : ViewModel() {
 
@@ -164,6 +167,30 @@ class PaymentsViewModel(
 
     _actionState.update { PaymentsActionState(isSubmitting = true) }
     viewModelScope.launch {
+      val uploadedProofUrl = try {
+        val rawProof = proofImageUrl?.trim().orEmpty()
+        if (rawProof.isBlank()) null
+        else if (rawProof.startsWith("https://")) rawProof
+        else {
+          val proofUri = Uri.parse(rawProof)
+          val proofRef = FirebaseStorage.getInstance().reference
+            .child("paymentProofs/$uid/$referenceId/" + System.currentTimeMillis() + ".jpg")
+          proofRef.putFile(proofUri).await()
+          proofRef.downloadUrl.await().toString()
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        submittedRefs.remove(referenceId)
+        _actionState.update {
+          PaymentsActionState(
+            isSubmitting = false,
+            bannerMessage = e.localizedMessage ?: "Could not upload payment proof. Please retry.",
+            isError = true,
+          )
+        }
+        return@launch
+      }
       val result = repository.submitDigitalPayment(
         referenceId = referenceId,
         method = method,
@@ -171,7 +198,7 @@ class PaymentsViewModel(
         amount = amount,
         paymentDate = paymentDate,
         billingMonth = billingMonth,
-        proofImageUrl = proofImageUrl,
+        proofImageUrl = uploadedProofUrl,
         note = note,
       )
       result.onSuccess { res ->
@@ -206,7 +233,7 @@ class PaymentsViewModel(
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       val db = FirebaseProvider.firestore(appContext)
       val auth = FirebaseProvider.auth()
-      return PaymentsViewModel(uid = uid, repository = FirestoreCustomerPaymentsRepository(db, auth)) as T
+      return PaymentsViewModel(uid = uid, appContext = appContext.applicationContext, repository = FirestoreCustomerPaymentsRepository(db, auth)) as T
     }
   }
 }
