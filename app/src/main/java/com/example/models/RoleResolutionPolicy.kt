@@ -8,8 +8,8 @@ package com.example.models
  * - Authoritative Owner/Admin access requires a server-verified `admins/{uid}` record with
  *   `accountStatus == "active"` (enforced on Firestore servers by `firestore.rules`).
  * - Primary-owner bootstrap eligibility only triggers a server-enforced `admins/{uid}` write attempt
- *   for the designated Firebase Auth UID + email; privilege is granted only after Firestore persists
- *   and returns the `admins/{uid}` record.
+ *   for the designated UID/email pair or the verified designated owner email; privilege is granted
+ *   only after Firestore persists and returns the `admins/{uid}` record.
  */
 object RoleResolutionPolicy {
   const val TRUSTED_PRIMARY_OWNER_UID = "hehm15loIYfBhil4tOHVp8fCj4R2"
