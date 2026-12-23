@@ -125,7 +125,12 @@ class OrdersViewModel(
     viewModelScope.launch {
       val result = repository.submitOrder(
         bottleQuantity = bottleQuantity.toLong(),
+        deliveryDate = deliveryDate,
         timeSlot = timeSlot,
+        deliveryAddress = deliveryAddress,
+        customerDisplayName = customerDisplayName,
+        deliveryArea = area,
+        deliveryLandmark = landmark,
         formattedNotes = formattedNotes,
       )
       result.onSuccess { docId ->
