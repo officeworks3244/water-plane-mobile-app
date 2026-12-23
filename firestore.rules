@@ -502,6 +502,39 @@ service cloud.firestore {
         )
       );
 
+      // Customer-owned saved delivery addresses. The profile document above
+      // remains the default-address compatibility record for riders and orders.
+      match /addresses/{addressId} {
+        allow read: if isSignedIn() && (request.auth.uid == uid || isOwner());
+        allow create: if isSignedIn()
+          && request.auth.uid == uid
+          && isValidId(addressId)
+          && incoming().uid == uid
+          && incoming().label is string && incoming().label.size() >= 1 && incoming().label.size() <= 40
+          && incoming().streetHouseNumber is string && incoming().streetHouseNumber.size() <= 100
+          && incoming().addressLine is string && incoming().addressLine.size() <= 160
+          && incoming().area is string && incoming().area.size() >= 1 && incoming().area.size() <= 80
+          && incoming().landmark is string && incoming().landmark.size() <= 100
+          && incoming().isDefault is bool
+          && isValidTimestamp(incoming().createdAt)
+          && isValidTimestamp(incoming().updatedAt)
+          && incoming().keys().hasOnly(['uid', 'label', 'streetHouseNumber', 'addressLine', 'area', 'landmark', 'isDefault', 'createdAt', 'updatedAt']);
+        allow update: if isSignedIn()
+          && request.auth.uid == uid
+          && isValidId(addressId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().label is string && incoming().label.size() >= 1 && incoming().label.size() <= 40
+          && incoming().streetHouseNumber is string && incoming().streetHouseNumber.size() <= 100
+          && incoming().addressLine is string && incoming().addressLine.size() <= 160
+          && incoming().area is string && incoming().area.size() >= 1 && incoming().area.size() <= 80
+          && incoming().landmark is string && incoming().landmark.size() <= 100
+          && incoming().isDefault is bool
+          && isValidTimestamp(incoming().updatedAt)
+          && incoming().keys().hasOnly(['uid', 'label', 'streetHouseNumber', 'addressLine', 'area', 'landmark', 'isDefault', 'createdAt', 'updatedAt']);
+        allow delete: if isSignedIn() && request.auth.uid == uid && isValidId(addressId);
+      }
+
       allow delete: if false;
     }
 
