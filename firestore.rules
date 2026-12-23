@@ -429,9 +429,9 @@ service cloud.firestore {
             )
           )
         ) || (
-          isPrimaryOwner() && !(uid == request.auth.uid && incoming().role == 'customer')
+          isPrimaryOwner() && incoming().role in ['owner', 'admin']
         ) || (
-          isOwner() && incoming().role in ['customer', 'rider'] && uid != request.auth.uid
+          isOwner() && incoming().role == 'rider' && uid != request.auth.uid
         )
       );
 
@@ -482,8 +482,6 @@ service cloud.firestore {
           && incoming().accountStatus == 'active'
           && incoming().keys().hasAll(['uid', 'fullName', 'email', 'dailyBottleQuantity', 'paymentPlan', 'bottleRate', 'accountStatus', 'createdAt', 'updatedAt'])
           && incoming().keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'address', 'area', 'dailyBottleQuantity', 'preferredTimeSlot', 'paymentPlan', 'bottleRate', 'accountStatus', 'createdAt', 'updatedAt'])
-        ) || (
-          isOwner() && uid != request.auth.uid
         )
       );
 
@@ -506,7 +504,7 @@ service cloud.firestore {
         )
       );
 
-      allow delete: if isOwner();
+      allow delete: if false;
     }
 
     // -------------------------------------------------------------------------
