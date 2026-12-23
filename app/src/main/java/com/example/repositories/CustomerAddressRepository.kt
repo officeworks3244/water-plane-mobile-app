@@ -50,11 +50,14 @@ class FirestoreCustomerAddressRepository(
           isDefault = doc.getBoolean("isDefault") ?: false,
         )
       }
-      if (saved.isNotEmpty()) {
-        saved.sortedWith(compareByDescending<DeliveryAddress> { it.isDefault }.thenBy { it.label })
+      val legacyPrimary = DeliveryAddressCodec.parseFromCustomerDoc(profile)
+      val merged = if (saved.any { it.isDefault } || legacyPrimary == null) {
+        saved
       } else {
-        listOfNotNull(DeliveryAddressCodec.parseFromCustomerDoc(profile))
+        listOf(legacyPrimary) + saved
       }
+      merged.distinctBy { it.id }
+        .sortedWith(compareByDescending<DeliveryAddress> { it.isDefault }.thenBy { it.label })
     }
 
   override suspend fun savePrimaryAddress(address: DeliveryAddress): Result<Unit> = runCatching {
