@@ -710,15 +710,34 @@ test("Primary owner UID hehm15loIYfBhil4tOHVp8fCj4R2 can initialize admins/{uid}
     })
   );
 
-  // Wrong UID claiming the same email CANNOT initialize admins or gain owner access
-  const spoofUidDb = testEnv.authenticatedContext("wrong_uid_999", {
+  // A verified designated owner email can recover safely if Firebase issues a new UID.
+  const reissuedUid = "firebase_reissued_owner_888";
+  const verifiedOwnerDb = testEnv.authenticatedContext(reissuedUid, {
     email: designatedEmail,
     email_verified: true,
   }).firestore();
+  await assertSucceeds(
+    verifiedOwnerDb.collection("admins").doc(reissuedUid).set({
+      uid: reissuedUid,
+      fullName: "Hunain Haider",
+      email: designatedEmail,
+      role: "owner",
+      accountStatus: "active",
+      permissions: { customers: true, riders: true, orders: true, payments: true },
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // The same email is not trusted when Firebase has not verified it.
+  const unverifiedUidDb = testEnv.authenticatedContext("unverified_owner_999", {
+    email: designatedEmail,
+    email_verified: false,
+  }).firestore();
   await assertFails(
-    spoofUidDb.collection("admins").doc("wrong_uid_999").set({
-      uid: "wrong_uid_999",
-      fullName: "Spoof",
+    unverifiedUidDb.collection("admins").doc("unverified_owner_999").set({
+      uid: "unverified_owner_999",
+      fullName: "Unverified",
       email: designatedEmail,
       role: "owner",
       accountStatus: "active",
