@@ -360,7 +360,7 @@ class UserViewModel(
         uid = uid,
         userRepository = UserRepository(db, auth),
         customerRepository = customerRepo,
-        addressRepository = FirestoreCustomerAddressRepository(customerRepo),
+        addressRepository = FirestoreCustomerAddressRepository(customerRepo, db, auth),
         riderRepository = FirestoreRiderRepository(db, auth),
       ) as T
     }
