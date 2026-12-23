@@ -106,7 +106,7 @@ fun CustomerRegistrationScreen(
   fun validatedDraft(): CustomerRegistrationDraft? {
     focusManager.clearFocus()
     fullNameErr = Validators.validateFullName(fullName)
-    emailErr = Validators.validateEmailOptional(email)
+    emailErr = Validators.validateOwnerEmail(email)
     phoneErr = Validators.validateMobileNumber(phone)
     streetErr = Validators.validateStreetHouseNumber(streetHouse)
     addressErr = Validators.validateDeliveryAddress(addressLine)
