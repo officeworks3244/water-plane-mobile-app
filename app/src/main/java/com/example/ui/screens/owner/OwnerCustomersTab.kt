@@ -96,8 +96,6 @@ fun OwnerCustomersTabContent(
     ConsoleSectionHeader(
       title = "Customers",
       count = customers.size,
-      actionLabel = "View Only",
-      onActionClick = {},
     )
 
     OutlinedTextField(
