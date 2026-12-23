@@ -189,6 +189,41 @@ class AuthViewModel(
     }
   }
 
+  fun registerCustomerWithEmailPassword(draft: CustomerRegistrationDraft, password: String) {
+    if (_uiState.value.isAuthenticating) return
+    activeInteractiveSignIn = true
+    pendingPortalRole = UserRole.CUSTOMER
+    pendingIsRegistration = true
+    _uiState.update { it.copy(isAuthenticating = true, errorMessage = null, infoMessage = null) }
+    viewModelScope.launch {
+      try {
+        val user = authRepository.createCustomerWithEmailAndPassword(draft.email, password)
+        pendingPortalRole = null
+        pendingIsRegistration = false
+        saveRegistrationDraft(draft)
+        hydrateUserSession(
+          user = user,
+          preferredName = draft.fullName,
+          expectedPortalRole = UserRole.CUSTOMER,
+          isRegistration = true,
+        )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        pendingPortalRole = null
+        pendingIsRegistration = false
+        _uiState.update {
+          it.copy(
+            isAuthenticating = false,
+            errorMessage = e.localizedMessage ?: "Customer registration failed. Please try again.",
+          )
+        }
+      } finally {
+        activeInteractiveSignIn = false
+      }
+    }
+  }
+
   /**
    * Resolves authoritative Owner/Admin authorization from `admins/{uid}` first, repairs/syncs
    * `users/{uid}`, enforces strict login-portal role access, safely removes any stray Customer
