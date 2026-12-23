@@ -23,5 +23,5 @@ jobs:
           java-version: '17'
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-      - name: Run unit tests and assemble debug APK
+      - name: Compile Android code and run unit tests
         run: ./gradlew testDebugUnitTest compileDebugKotlin --no-daemon
