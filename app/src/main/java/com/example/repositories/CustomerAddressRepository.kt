@@ -2,14 +2,16 @@ package com.example.repositories
 
 import com.example.models.DeliveryAddress
 import com.example.models.DeliveryAddressCodec
+import com.example.models.FirestoreCollections
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
 
-/**
- * Exception surfaced when a requested multi-address action is blocked by the
- * deployed Phase 03 Firestore security rules (which only whitelist fields on
- * top-level `customers/{uid}` and deny subcollections by default).
- */
 class AddressRulesConstraintException(message: String) : IllegalStateException(message)
 
 interface CustomerAddressRepository {
@@ -18,35 +20,95 @@ interface CustomerAddressRepository {
   suspend fun saveSecondaryAddress(address: DeliveryAddress): Result<Unit>
 }
 
-/**
- * Reuses FirestoreCustomerProfileRepository to persist the customer's default/primary
- * delivery address cleanly inside `customers/{uid}.address` and `customers/{uid}.area`.
- */
 class FirestoreCustomerAddressRepository(
   private val customerProfileRepository: FirestoreCustomerProfileRepository,
+  private val db: FirebaseFirestore,
+  private val auth: FirebaseAuth,
 ) : CustomerAddressRepository {
 
+  private fun addresses(uid: String) =
+    db.collection(FirestoreCollections.CUSTOMERS).document(uid).collection("addresses")
+
   override fun observeAddresses(uid: String): Flow<List<DeliveryAddress>> =
-    customerProfileRepository.observeCustomerProfile(uid).map { doc ->
-      listOfNotNull(DeliveryAddressCodec.parseFromCustomerDoc(doc))
+    combine(
+      customerProfileRepository.observeCustomerProfile(uid),
+      addresses(uid).snapshots(),
+    ) { profile, snapshot ->
+      val saved = snapshot.documents.mapNotNull { doc ->
+        val street = doc.getString("streetHouseNumber").orEmpty()
+        val line = doc.getString("addressLine").orEmpty()
+        val area = doc.getString("area").orEmpty()
+        val landmark = doc.getString("landmark").orEmpty()
+        if (street.isBlank() && line.isBlank() && area.isBlank()) return@mapNotNull null
+        DeliveryAddress(
+          id = doc.id,
+          label = doc.getString("label") ?: "Delivery Address",
+          streetHouseNumber = street,
+          addressLine = line,
+          area = area,
+          landmark = landmark,
+          isDefault = doc.getBoolean("isDefault") ?: false,
+        )
+      }
+      if (saved.isNotEmpty()) {
+        saved.sortedWith(compareByDescending<DeliveryAddress> { it.isDefault }.thenBy { it.label })
+      } else {
+        listOfNotNull(DeliveryAddressCodec.parseFromCustomerDoc(profile))
+      }
     }
 
-  override suspend fun savePrimaryAddress(address: DeliveryAddress): Result<Unit> {
+  override suspend fun savePrimaryAddress(address: DeliveryAddress): Result<Unit> = runCatching {
+    val uid = auth.currentUser?.uid ?: error("Please sign in to manage delivery addresses.")
     val formatted = DeliveryAddressCodec.formatForFirestore(
       streetHouseNumber = address.streetHouseNumber,
       addressLine = address.addressLine,
       landmark = address.landmark,
     )
-    return customerProfileRepository.updateDefaultDeliveryAddress(
-      formattedAddress = formatted,
-      area = address.area,
-    )
+    require(formatted.isNotBlank() && address.area.isNotBlank()) {
+      "Street address and area are required."
+    }
+    customerProfileRepository.updateDefaultDeliveryAddress(formatted, address.area).getOrThrow()
+    val collection = addresses(uid)
+    val batch = db.batch()
+    val existing = collection.get().await()
+    existing.documents.forEach { doc ->
+      batch.update(doc.reference, "isDefault", false, "updatedAt", FieldValue.serverTimestamp())
+    }
+    val ref = collection.document(address.id)
+    batch.set(ref, mapOf(
+      "uid" to uid,
+      "label" to address.label.take(40),
+      "streetHouseNumber" to address.streetHouseNumber.trim().take(100),
+      "addressLine" to address.addressLine.trim().take(160),
+      "area" to address.area.trim().take(80),
+      "landmark" to address.landmark.trim().take(100),
+      "isDefault" to true,
+      "createdAt" to FieldValue.serverTimestamp(),
+      "updatedAt" to FieldValue.serverTimestamp(),
+    ))
+    batch.commit().await()
   }
 
-  override suspend fun saveSecondaryAddress(address: DeliveryAddress): Result<Unit> =
-    Result.failure(
-      AddressRulesConstraintException(
-        "Only one primary delivery address can be saved right now. Enable \"Set as default delivery address\" to update it.",
-      ),
+  override suspend fun saveSecondaryAddress(address: DeliveryAddress): Result<Unit> = runCatching {
+    val uid = auth.currentUser?.uid ?: error("Please sign in to manage delivery addresses.")
+    val formatted = DeliveryAddressCodec.formatForFirestore(
+      streetHouseNumber = address.streetHouseNumber,
+      addressLine = address.addressLine,
+      landmark = address.landmark,
     )
+    require(formatted.isNotBlank() && address.area.isNotBlank()) {
+      "Street address and area are required."
+    }
+    addresses(uid).document(address.id).set(mapOf(
+      "uid" to uid,
+      "label" to address.label.take(40),
+      "streetHouseNumber" to address.streetHouseNumber.trim().take(100),
+      "addressLine" to address.addressLine.trim().take(160),
+      "area" to address.area.trim().take(80),
+      "landmark" to address.landmark.trim().take(100),
+      "isDefault" to false,
+      "createdAt" to FieldValue.serverTimestamp(),
+      "updatedAt" to FieldValue.serverTimestamp(),
+    )).await()
+  }
 }
