@@ -73,27 +73,18 @@ fun OwnerStockTabContent(
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     item(key = "plant_summary") {
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, extended.subtleBorder),
-        shadowElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text("Plant Bottle Stock", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            AquaPrimaryButton(text = "Record", onClick = { showPlantDialog = true }, testTag = "owner_record_plant_stock_button")
-          }
-          if (latest == null) {
-            Text("No daily plant stock record yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          } else {
-            Text("Latest (${latest.recordDate}): Filled ${latest.filledBottles} • Empty ${latest.emptyBottles} • Damaged ${latest.damagedBottles}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-          }
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        ConsoleSectionHeader(
+          title = "Plant Bottle Stock",
+          count = stockRecords.size,
+          actionLabel = "Record",
+          onActionClick = { showPlantDialog = true },
+          actionTestTag = "owner_record_plant_stock_button",
+        )
+        if (latest == null) {
+          Text("No daily plant stock record yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+          Text("Latest (${latest.recordDate}): Filled ${latest.filledBottles} • Empty ${latest.emptyBottles} • Damaged ${latest.damagedBottles}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         }
       }
     }
