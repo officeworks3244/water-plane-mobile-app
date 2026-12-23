@@ -1,0 +1,24 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['hunainhaider811@gmail.com', 'officeworks3244@gmail.com'];
+    }
+
+    match /paymentProofs/{customerUid}/{allPaths=**} {
+      allow read: if isSignedIn() && (request.auth.uid == customerUid || isVerifiedOwner());
+      allow write: if isSignedIn()
+        && request.auth.uid == customerUid
+        && request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}
