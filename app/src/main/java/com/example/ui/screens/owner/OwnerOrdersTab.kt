@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +41,7 @@ import com.example.models.RiderProfileDoc
 import com.example.models.formatDateOnly
 import com.example.ui.theme.AquaFlowThemeTokens
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwnerOrdersTabContent(
   orders: List<OrderDoc>,
@@ -76,16 +80,28 @@ fun OwnerOrdersTabContent(
       .padding(horizontal = horizontalPadding, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Text(
-      text = "Orders & Deliveries (${orders.size})",
-      style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-      color = MaterialTheme.colorScheme.onBackground,
-    )
-    Text(
-      text = "Manual assignment & delivery tracking (automated daily sheet scheduler requires Cloud Function deployment)",
-      style = MaterialTheme.typography.labelSmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Surface(
+      shape = RoundedCornerShape(12.dp),
+      color = MaterialTheme.colorScheme.surface,
+      border = BorderStroke(1.dp, extended.subtleBorder),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        Text(
+          text = "Orders (${orders.size})",
+          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+          text = "Assign pending orders to riders and track fulfillment status.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -93,10 +109,23 @@ fun OwnerOrdersTabContent(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       listOf("all" to "All", "today" to "Today", "upcoming" to "Upcoming", "pending" to "Pending", "assigned" to "Assigned", "delivered" to "Delivered", "failed" to "Cancelled").forEach { (k, label) ->
+        val isSel = filter == k
         FilterChip(
-          selected = filter == k,
+          selected = isSel,
           onClick = { filter = k },
-          label = { Text(label) },
+          label = { Text(label, fontWeight = FontWeight.SemiBold) },
+          colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+          ),
+          border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = isSel,
+            borderColor = MaterialTheme.colorScheme.outline,
+            selectedBorderColor = MaterialTheme.colorScheme.primary,
+          ),
           modifier = Modifier.heightIn(min = 48.dp),
         )
       }
@@ -121,14 +150,19 @@ fun OwnerOrdersTabContent(
           val canAssign = order.status !in listOf("delivered", "cancelled")
           Surface(
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, extended.subtleBorder),
+            shadowElevation = 1.dp,
             modifier = Modifier
               .fillMaxWidth()
               .testTag("owner_order_card_${order.id}"),
           ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+              ) {
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
                     text = "${order.customerDisplayName?.ifBlank { "Customer" } ?: "Customer"} • ${order.bottleQuantity} bottle(s)",
@@ -164,7 +198,11 @@ fun OwnerOrdersTabContent(
                 Text("Previous Note: ${order.previousDeliveryNote}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
               if (canAssign) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                FlowRow(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                  verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                   TextButton(onClick = { assignTarget = order }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (order.riderId.isNullOrBlank()) "Assign Rider" else "Reassign")
                   }

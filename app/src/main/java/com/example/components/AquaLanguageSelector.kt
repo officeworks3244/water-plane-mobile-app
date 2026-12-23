@@ -59,17 +59,9 @@ fun AquaLanguageSelector(
   val onLanguageChange = LocalOnLanguageChange.current
   var expanded by remember { mutableStateOf(false) }
 
-  val pillBg = if (lightOnDark) {
-    MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-  } else {
-    MaterialTheme.colorScheme.surface
-  }
+  val pillBg = MaterialTheme.colorScheme.surface
   val pillContent = MaterialTheme.colorScheme.primary
-  val pillBorder = if (lightOnDark) {
-    MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.45f)
-  } else {
-    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-  }
+  val pillBorder = MaterialTheme.colorScheme.outline
 
   Box(
     modifier = modifier.wrapContentSizeAligned(),
@@ -149,7 +141,7 @@ fun AquaLanguageSelector(
           modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .background(
-              if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+              if (isSelected) MaterialTheme.colorScheme.primaryContainer
               else Color.Transparent,
             )
             .testTag(optionTag),

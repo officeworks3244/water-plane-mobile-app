@@ -142,7 +142,7 @@ fun LoginScreenScaffold(
           ) {
             AquaBackButton(
               onClick = onBack,
-              containerColor = Color.White.copy(alpha = 0.94f),
+              containerColor = MaterialTheme.colorScheme.surface,
               contentColor = MaterialTheme.colorScheme.onSurface,
               testTag = "login_back_button",
             )
@@ -152,7 +152,7 @@ fun LoginScreenScaffold(
             if (!isCompact) {
               Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.94f),
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, extended.subtleBorder),
                 modifier = Modifier.widthIn(max = 150.dp),
               ) {
@@ -175,38 +175,48 @@ fun LoginScreenScaffold(
 
           Spacer(modifier = Modifier.height(if (isCompact) 14.dp else 18.dp))
 
-          // Role Header Title over dark backdrop
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 18.dp),
+          // Role Header Title in a crisp solid white card over the untouched background
+          Surface(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(bottom = 14.dp),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, extended.subtleBorder),
+            shadowElevation = 2.dp,
           ) {
-            Box(
-              modifier = Modifier
-                .size(if (isCompact) 48.dp else 56.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.White.copy(alpha = 0.96f)),
-              contentAlignment = Alignment.Center,
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.padding(14.dp),
             ) {
-              Icon(
-                imageVector = roleIcon,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(if (isCompact) 26.dp else 30.dp),
-              )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
-              )
-              Spacer(modifier = Modifier.height(4.dp))
-              Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+              Box(
+                modifier = Modifier
+                  .size(if (isCompact) 48.dp else 56.dp)
+                  .clip(RoundedCornerShape(16.dp))
+                  .background(accentContainer),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                  imageVector = roleIcon,
+                  contentDescription = null,
+                  tint = accentColor,
+                  modifier = Modifier.size(if (isCompact) 26.dp else 30.dp),
+                )
+              }
+              Spacer(modifier = Modifier.width(14.dp))
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = title,
+                  style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                  text = subtitle,
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
             }
           }
 
@@ -214,7 +224,7 @@ fun LoginScreenScaffold(
           Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+            color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, extended.subtleBorder),
             shadowElevation = 4.dp,
           ) {
@@ -369,7 +379,7 @@ fun LoginScreenScaffold(
             onClick = onSwitchRole,
             shape = CircleShape,
             colors = ButtonDefaults.textButtonColors(
-              containerColor = Color.White.copy(alpha = 0.90f),
+              containerColor = MaterialTheme.colorScheme.surface,
               contentColor = MaterialTheme.colorScheme.primary,
             ),
             border = BorderStroke(1.dp, extended.subtleBorder),

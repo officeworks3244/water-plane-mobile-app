@@ -176,7 +176,7 @@ fun CustomBottomNavigation(
     border = BorderStroke(0.5.dp, extended.subtleBorder),
   ) {
     NavigationBar(
-      containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+      containerColor = MaterialTheme.colorScheme.surface,
       contentColor = MaterialTheme.colorScheme.primary,
       tonalElevation = 0.dp,
       windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),

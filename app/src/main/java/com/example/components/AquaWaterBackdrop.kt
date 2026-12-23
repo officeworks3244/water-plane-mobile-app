@@ -54,6 +54,25 @@ fun AquaAppBackground(
     AquaBackdropVariant.LIGHT -> "aqua_app_background_light"
   }
 
+  // Seamless vertical gradient sampled directly from the top, middle, and bottom edges
+  // of R.drawable.bg_aquaflow_common (841x1870) so ContentScale.Fit shows zero blank bars.
+  val backdropBrush = when (variant) {
+    AquaBackdropVariant.DARK -> androidx.compose.ui.graphics.Brush.verticalGradient(
+      0.00f to Color(0xFF67BCF7),
+      0.25f to Color(0xFFD9EEFD),
+      0.50f to Color(0xFFDBEFFD),
+      0.78f to Color(0xFFA9D7F6),
+      1.00f to Color(0xFF38ABF7),
+    )
+    AquaBackdropVariant.LIGHT -> androidx.compose.ui.graphics.Brush.verticalGradient(
+      0.00f to Color(0xFF59A2D4),
+      0.25f to Color(0xFFBBD2E3),
+      0.50f to Color(0xFFBCD0DF),
+      0.78f to Color(0xFF91B9D4),
+      1.00f to Color(0xFF3093D4),
+    )
+  }
+
   // Subtle brightness reduction applied strictly in the UI rendering layer for interior screens.
   val colorFilter = when (variant) {
     AquaBackdropVariant.DARK -> null
@@ -72,12 +91,12 @@ fun AquaAppBackground(
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background),
+      .background(backdropBrush),
   ) {
     Image(
       painter = painterResource(id = R.drawable.bg_aquaflow_common),
       contentDescription = null,
-      contentScale = ContentScale.Crop,
+      contentScale = ContentScale.Fit,
       alignment = Alignment.Center,
       colorFilter = colorFilter,
       modifier = Modifier

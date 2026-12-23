@@ -1,9 +1,18 @@
 package com.example.ui.screens.rider
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +42,7 @@ import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,8 +52,13 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -131,7 +146,75 @@ fun RiderPortalScreen(
   val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
   val stockSummary by viewModel.stockSummary.collectAsStateWithLifecycle()
   val actionState by viewModel.actionState.collectAsStateWithLifecycle()
+  val context = LocalContext.current
   val locationState by viewModel.locationState.collectAsStateWithLifecycle()
+  var pendingLoadedBottles by remember { mutableStateOf<Long?>(null) }
+  var showLocationRationale by remember { mutableStateOf(false) }
+  var isRetryingLocationPermission by remember { mutableStateOf(false) }
+
+  val requiredPermissions = remember {
+    buildList {
+      add(Manifest.permission.ACCESS_FINE_LOCATION)
+      add(Manifest.permission.ACCESS_COARSE_LOCATION)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        add(Manifest.permission.POST_NOTIFICATIONS)
+      }
+    }.toTypedArray()
+  }
+
+  val hasLocationPermission: () -> Boolean = {
+    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    fine || coarse
+  }
+
+  val permissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestMultiplePermissions(),
+  ) {
+    if (isRetryingLocationPermission) {
+      isRetryingLocationPermission = false
+      viewModel.retryDutyLocationTracking()
+    } else {
+      val loaded = pendingLoadedBottles
+      pendingLoadedBottles = null
+      viewModel.startDuty(loaded)
+    }
+  }
+
+  val startDutyWithPermissionCheck: (Long?) -> Unit = { loadedBottles ->
+    if (hasLocationPermission()) {
+      viewModel.startDuty(loadedBottles)
+    } else {
+      pendingLoadedBottles = loadedBottles
+      showLocationRationale = true
+    }
+  }
+
+  val requestOrRetryLocationPermission: () -> Unit = {
+    if (hasLocationPermission()) {
+      viewModel.retryDutyLocationTracking()
+    } else {
+      isRetryingLocationPermission = true
+      permissionLauncher.launch(requiredPermissions)
+    }
+  }
+
+  val openLocationSettings: () -> Unit = {
+    runCatching {
+      context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+  }
+
+  val openAppSettings: () -> Unit = {
+    runCatching {
+      context.startActivity(
+        Intent(
+          Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+          Uri.fromParts("package", context.packageName, null),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
+    }
+  }
 
   AquaAppBackground(
     variant = AquaBackdropVariant.LIGHT,
@@ -194,7 +277,7 @@ fun RiderPortalScreen(
           border = BorderStroke(0.5.dp, extended.subtleBorder),
         ) {
           NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            containerColor = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
             windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
           ) {
@@ -263,7 +346,7 @@ fun RiderPortalScreen(
           bannerMessage = actionState.bannerMessage,
           isBannerError = actionState.isError,
           onDismissBanner = viewModel::clearBanner,
-          onStartDuty = viewModel::startDuty,
+          onStartDuty = startDutyWithPermissionCheck,
           onEndDuty = viewModel::endDuty,
           onOpenDeliveries = { viewModel.selectTab(RiderTab.DELIVERIES) },
           onOpenStock = { viewModel.selectTab(RiderTab.STOCK) },
@@ -296,13 +379,59 @@ fun RiderPortalScreen(
           bannerMessage = actionState.bannerMessage,
           isBannerError = actionState.isError,
           onDismissBanner = viewModel::clearBanner,
-          onStartDuty = viewModel::startDuty,
+          onStartDuty = startDutyWithPermissionCheck,
           onEndDuty = viewModel::endDuty,
           onSignOut = onSignOut,
           sessionLoadedBottles = actionState.sessionLoadedBottles,
+          onRetryLocationPermission = requestOrRetryLocationPermission,
+          onOpenLocationSettings = openLocationSettings,
+          onOpenAppSettings = openAppSettings,
         )
       }
     }
   }
+  }
+
+  if (showLocationRationale) {
+    AlertDialog(
+      onDismissRequest = {
+        showLocationRationale = false
+        val loaded = pendingLoadedBottles
+        pendingLoadedBottles = null
+        viewModel.startDuty(loaded)
+      },
+      containerColor = MaterialTheme.colorScheme.surface,
+      title = { Text("Active-Duty Location Access", fontWeight = FontWeight.Bold) },
+      text = {
+        Text(
+          text = "To help the plant owner track active deliveries, The Mineral Water Shop requests location access ONLY while you are on duty. Tracking stops automatically as soon as you tap End Duty or sign out. A persistent notification stays visible while tracking is active.",
+          style = MaterialTheme.typography.bodyMedium,
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showLocationRationale = false
+            permissionLauncher.launch(requiredPermissions)
+          },
+          modifier = Modifier.testTag("rider_location_rationale_allow"),
+        ) {
+          Text("Continue", fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = {
+            showLocationRationale = false
+            val loaded = pendingLoadedBottles
+            pendingLoadedBottles = null
+            viewModel.startDuty(loaded)
+          },
+          modifier = Modifier.testTag("rider_location_rationale_skip"),
+        ) {
+          Text("Not Now")
+        }
+      },
+    )
   }
 }

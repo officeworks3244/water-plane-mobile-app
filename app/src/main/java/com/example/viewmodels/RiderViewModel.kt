@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.firebase.AndroidRiderLocationController
 import com.example.firebase.FirebaseProvider
 import com.example.firebase.RiderLocationService
 import com.example.firebase.RiderLocationState
@@ -28,9 +29,11 @@ import com.example.models.UiState
 import com.example.models.generateBottleTxReference
 import com.example.models.generatePaymentReference
 import com.example.repositories.FirestoreRiderCashRepository
+import com.example.repositories.FirestoreRiderLocationRepository
 import com.example.repositories.FirestoreRiderOperationsRepository
 import com.example.repositories.FirestoreRiderRepository
 import com.example.repositories.RiderCashRepository
+import com.example.repositories.RiderLocationRepository
 import com.example.repositories.RiderOperationsRepository
 import com.example.repositories.RiderRepository
 import com.example.repositories.RiderRulesConstraintException
@@ -65,6 +68,7 @@ class RiderViewModel(
   private val riderOpsRepo: RiderOperationsRepository,
   private val locationService: RiderLocationService = UnconfiguredRiderLocationService(),
   private val riderCashRepo: RiderCashRepository? = null,
+  private val locationRepo: RiderLocationRepository? = null,
 ) : ViewModel() {
 
   private val _selectedTab = MutableStateFlow(RiderTab.DASHBOARD)
@@ -195,30 +199,70 @@ class RiderViewModel(
     updateDutyStatus(RiderDutyStatus.OFF_DUTY, loadedFullBottles = null)
   }
 
+  private fun currentRiderDisplayName(): String {
+    val profile = (riderProfileState.value as? UiState.Success)?.data
+    return profile?.fullName?.takeIf { it.isNotBlank() } ?: profile?.email?.takeIf { it.isNotBlank() } ?: "Delivery Rider"
+  }
+
+  private fun currentRiderArea(): String? =
+    (riderProfileState.value as? UiState.Success)?.data?.assignedArea?.takeIf { it.isNotBlank() }
+
   private fun updateDutyStatus(target: RiderDutyStatus, loadedFullBottles: Long?) {
     if (_actionState.value.isUpdatingDuty) return
     _actionState.update { it.copy(isUpdatingDuty = true, bannerMessage = null, isError = false) }
     viewModelScope.launch {
       val result = riderProfileRepo.updateOwnDutyStatus(target.wireValue, loadedFullBottles)
       result.onSuccess { persist ->
+        val riderName = currentRiderDisplayName()
+        val assignedArea = currentRiderArea()
         if (target == RiderDutyStatus.ON_DUTY) {
-          locationService.startDutyTracking()
+          locationService.startDutyTracking(
+            riderId = uid,
+            riderName = riderName,
+            assignedArea = assignedArea,
+          )
+          // Persist honest status immediately if permission or GPS prevented tracking start.
+          when (locationService.locationState.value) {
+            is RiderLocationState.PermissionDenied -> locationRepo?.markLocationStatus(
+              riderId = uid,
+              riderName = riderName,
+              dutyStatus = "on_duty",
+              locationStatus = "permission_denied",
+            )
+            is RiderLocationState.GpsDisabled -> locationRepo?.markLocationStatus(
+              riderId = uid,
+              riderName = riderName,
+              dutyStatus = "on_duty",
+              locationStatus = "gps_disabled",
+            )
+            else -> Unit
+          }
           val loadedMsg = if (loadedFullBottles != null && loadedFullBottles > 0L) {
             " Duty started with $loadedFullBottles bottles loaded."
           } else {
             ""
+          }
+          val gpsNote = when (locationService.locationState.value) {
+            is RiderLocationState.PermissionDenied -> " Location permission denied — grant permission to share GPS."
+            is RiderLocationState.GpsDisabled -> " Enable device GPS to share live location."
+            else -> ""
           }
           _actionState.update {
             it.copy(
               isUpdatingDuty = false,
               dutyStartTimeMillis = persist.recordedAtMillis,
               sessionLoadedBottles = loadedFullBottles ?: it.sessionLoadedBottles,
-              bannerMessage = if (loadedMsg.isNotEmpty()) loadedMsg.trim() else "Duty started.",
+              bannerMessage = (if (loadedMsg.isNotEmpty()) loadedMsg.trim() else "Duty started.") + gpsNote,
               isError = false,
             )
           }
         } else {
           locationService.stopDutyTracking()
+          locationRepo?.markDutyStopped(
+            riderId = uid,
+            riderName = riderName,
+            locationStatus = "stopped",
+          )
           _actionState.update {
             it.copy(
               isUpdatingDuty = false,
@@ -236,6 +280,29 @@ class RiderViewModel(
             isError = true,
           )
         }
+      }
+    }
+  }
+
+  /**
+   * Allows the Rider UI to retry starting foreground GPS tracking after granting permission
+   * or enabling device GPS while already on duty.
+   */
+  fun retryDutyLocationTracking() {
+    val profile = (riderProfileState.value as? UiState.Success)?.data ?: return
+    if (RiderDutyStatus.fromWire(profile.dutyStatus) != RiderDutyStatus.ON_DUTY) return
+    val riderName = currentRiderDisplayName()
+    val assignedArea = currentRiderArea()
+    locationService.startDutyTracking(
+      riderId = uid,
+      riderName = riderName,
+      assignedArea = assignedArea,
+    )
+    viewModelScope.launch {
+      when (locationService.locationState.value) {
+        is RiderLocationState.PermissionDenied -> locationRepo?.markLocationStatus(uid, riderName, "on_duty", "permission_denied")
+        is RiderLocationState.GpsDisabled -> locationRepo?.markLocationStatus(uid, riderName, "on_duty", "gps_disabled")
+        else -> Unit
       }
     }
   }
@@ -562,7 +629,8 @@ class RiderViewModel(
   }
 
   override fun onCleared() {
-    locationService.stopDutyTracking()
+    // Do NOT stop RiderLocationForegroundService here: active-duty tracking must survive
+    // configuration changes, navigation, and backgrounding until explicit End Duty or Sign Out.
     super.onCleared()
   }
 
@@ -612,8 +680,9 @@ class RiderViewModel(
         uid = uid,
         riderProfileRepo = FirestoreRiderRepository(db, auth),
         riderOpsRepo = FirestoreRiderOperationsRepository(db, auth),
-        locationService = UnconfiguredRiderLocationService(),
+        locationService = AndroidRiderLocationController(appContext.applicationContext),
         riderCashRepo = FirestoreRiderCashRepository(db, auth),
+        locationRepo = FirestoreRiderLocationRepository(db, auth),
       ) as T
     }
   }

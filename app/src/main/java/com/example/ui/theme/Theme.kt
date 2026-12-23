@@ -60,7 +60,7 @@ private val LightExtendedColors = AquaExtendedColors(
   ownerContainer = RoleOwnerContainer,
   brandDeep = AquaPrimaryBlue,
   brandGlow = AquaSecondaryBlue,
-  subtleBorder = AquaBorderLight,
+  subtleBorder = AquaBorderMedium,
   bottleTileBg = BottleTileBg,
 )
 

@@ -3,6 +3,7 @@ package com.example.ui.screens.owner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -64,9 +65,9 @@ fun OwnerDashboardTabContent(
       KpiCardData("Total Customers", "${kpis.totalCustomers} (${kpis.activeCustomers} active)", Icons.Outlined.Group, Color(0xFF1677D2), OwnerConsoleTab.CUSTOMERS),
       KpiCardData("Active Riders", "${kpis.activeRiders} (${kpis.onDutyRiders} on duty)", Icons.Outlined.LocalShipping, Color(0xFF00838F), OwnerConsoleTab.RIDERS),
       KpiCardData("Today's Orders", "${kpis.todayOrders}", Icons.Outlined.Schedule, Color(0xFF1565C0), OwnerConsoleTab.ORDERS),
-      KpiCardData("Completed Deliveries", "${kpis.completedDeliveries}", Icons.Outlined.CheckCircle, extended.success, OwnerConsoleTab.ORDERS),
-      KpiCardData("Pending Deliveries", "${kpis.pendingDeliveries}", Icons.Outlined.PendingActions, Color(0xFFEF6C00), OwnerConsoleTab.ORDERS),
-      KpiCardData("Failed Deliveries", "${kpis.failedDeliveries}", Icons.Outlined.ErrorOutline, Color(0xFFC62828), OwnerConsoleTab.ORDERS),
+      KpiCardData("Completed Deliveries", "${kpis.completedDeliveries}", Icons.Outlined.CheckCircle, extended.success, OwnerConsoleTab.DELIVERIES),
+      KpiCardData("Pending Deliveries", "${kpis.pendingDeliveries}", Icons.Outlined.PendingActions, Color(0xFFEF6C00), OwnerConsoleTab.DELIVERIES),
+      KpiCardData("Failed Deliveries", "${kpis.failedDeliveries}", Icons.Outlined.ErrorOutline, Color(0xFFC62828), OwnerConsoleTab.DELIVERIES),
       KpiCardData("Daily Collections", formatBidiPkr(kpis.dailyCollectionsAmount, language), Icons.Outlined.AccountBalanceWallet, extended.success, OwnerConsoleTab.LEDGER),
       KpiCardData("Monthly Billing", formatBidiPkr(kpis.monthlyBilledAmount, language), Icons.Outlined.ReceiptLong, Color(0xFF1677D2), OwnerConsoleTab.BILLING),
       KpiCardData("Outstanding Amount", formatBidiPkr(kpis.outstandingAmount, language), Icons.Outlined.AccountBalanceWallet, Color(0xFFD84315), OwnerConsoleTab.LEDGER),
@@ -78,48 +79,71 @@ fun OwnerDashboardTabContent(
     )
   }
 
-  LazyColumn(
-    modifier = Modifier
-      .fillMaxSize()
-      .testTag("owner_dashboard_list"),
-    contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-  ) {
-    item(key = "header") {
-      Text(
-        text = "Plant Overview (Live Firestore Data)",
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = MaterialTheme.colorScheme.onBackground,
-      )
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val columns = when {
+      maxWidth < 300.dp -> 1
+      maxWidth < 620.dp -> 2
+      else -> 3
     }
-
-    val paired = kpiTiles.chunked(2)
-    items(paired.indices.toList(), key = { "row_$it" }) { rowIdx ->
-      val pair = paired[rowIdx]
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        pair.forEach { card ->
-          DashboardKpiCard(
-            data = card,
-            modifier = Modifier.weight(1f),
-            onClick = { onNavigateTab(card.targetTab) },
+    LazyColumn(
+      modifier = Modifier
+        .fillMaxSize()
+        .testTag("owner_dashboard_list"),
+      contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      item(key = "header") {
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, extended.subtleBorder),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = "Plant Overview (Live Firestore Data)",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
           )
         }
-        if (pair.size == 1) {
-          Surface(modifier = Modifier.weight(1f), color = Color.Transparent) {}
+      }
+
+      val grouped = kpiTiles.chunked(columns)
+      items(grouped.indices.toList(), key = { "row_$it" }) { rowIdx ->
+        val rowCards = grouped[rowIdx]
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          rowCards.forEach { card ->
+            DashboardKpiCard(
+              data = card,
+              modifier = Modifier.weight(1f),
+              onClick = { onNavigateTab(card.targetTab) },
+            )
+          }
+          repeat(columns - rowCards.size) {
+            Surface(modifier = Modifier.weight(1f), color = Color.Transparent) {}
+          }
         }
       }
-    }
 
     item(key = "rider_duty_heading") {
-      Text(
-        text = "Rider Duty Status",
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(top = 8.dp),
-      )
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.subtleBorder),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(top = 4.dp),
+      ) {
+        Text(
+          text = "Rider Duty Status",
+          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+      }
     }
 
     if (riders.isEmpty()) {
@@ -134,7 +158,7 @@ fun OwnerDashboardTabContent(
         val onDuty = rider.dutyStatus.equals("on_duty", ignoreCase = true)
         Surface(
           shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+          color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, extended.subtleBorder),
           modifier = Modifier
             .fillMaxWidth()
@@ -162,12 +186,12 @@ fun OwnerDashboardTabContent(
             }
             Surface(
               shape = RoundedCornerShape(8.dp),
-              color = if (onDuty) extended.success.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+              color = if (onDuty) extended.successContainer else MaterialTheme.colorScheme.surfaceVariant,
             ) {
               Text(
                 text = if (onDuty) "On Duty" else "Off Duty",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = if (onDuty) extended.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (onDuty) extended.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
               )
             }
@@ -175,6 +199,7 @@ fun OwnerDashboardTabContent(
         }
       }
     }
+  }
   }
 }
 
@@ -199,9 +224,9 @@ private fun DashboardKpiCard(
       .clickable(onClick = onClick)
       .testTag("owner_kpi_${data.title.lowercase().replace(" ", "_").replace("'", "")}"),
     shape = RoundedCornerShape(14.dp),
-    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+    color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(1.dp, extended.subtleBorder),
-    shadowElevation = 1.dp,
+    shadowElevation = 2.dp,
   ) {
     Column(
       modifier = Modifier.padding(12.dp),

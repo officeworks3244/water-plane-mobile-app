@@ -77,7 +77,7 @@ fun OwnerLoginScreen(
     footerContent = {
       Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.88f),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, extended.subtleBorder),
       ) {
         Text(

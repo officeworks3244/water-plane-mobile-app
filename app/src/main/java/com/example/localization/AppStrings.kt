@@ -701,6 +701,7 @@ interface AppStrings {
   val ownerTabCustomers: String
   val ownerTabRiders: String
   val ownerTabOrders: String
+  val ownerTabDeliveries: String
   val ownerTabStock: String
   val ownerTabLedger: String
   val ownerTabComplaints: String
@@ -1414,6 +1415,7 @@ fun AppStrings.ownerTabLabel(tab: OwnerConsoleTab): String = when (tab) {
   OwnerConsoleTab.CUSTOMERS -> ownerTabCustomers
   OwnerConsoleTab.RIDERS -> ownerTabRiders
   OwnerConsoleTab.ORDERS -> ownerTabOrders
+  OwnerConsoleTab.DELIVERIES -> ownerTabDeliveries
   OwnerConsoleTab.STOCK -> ownerTabStock
   OwnerConsoleTab.APPROVALS -> ownerTabApprovals
   OwnerConsoleTab.RATES -> ownerTabRates
@@ -1423,7 +1425,6 @@ fun AppStrings.ownerTabLabel(tab: OwnerConsoleTab): String = when (tab) {
   OwnerConsoleTab.COMPLAINTS -> ownerTabComplaints
   OwnerConsoleTab.LOCATION -> ownerTabLocation
   OwnerConsoleTab.REPORTS -> ownerTabReports
-  OwnerConsoleTab.ADMINS -> ownerTabAdmins
 }
 
 fun AppStrings.timeSlotLabel(slot: DeliveryTimeSlot): String = when (slot) {

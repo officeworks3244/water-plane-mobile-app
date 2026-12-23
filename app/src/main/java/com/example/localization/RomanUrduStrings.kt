@@ -720,6 +720,7 @@ object RomanUrduStrings : AppStrings {
   override val ownerTabCustomers = "Customers"
   override val ownerTabRiders = "Riders"
   override val ownerTabOrders = "Orders"
+  override val ownerTabDeliveries = "Deliveries"
   override val ownerTabStock = "Stock"
   override val ownerTabLedger = "Ledger"
   override val ownerTabComplaints = "Shikayat"

@@ -85,7 +85,7 @@ fun CustomerLoginScreen(
     footerContent = {
       Surface(
         shape = CircleShape,
-        color = Color.White.copy(alpha = 0.88f),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, extended.subtleBorder),
       ) {
         @OptIn(ExperimentalLayoutApi::class)

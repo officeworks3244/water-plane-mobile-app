@@ -3,6 +3,8 @@ package com.example.ui.screens.owner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +57,7 @@ import com.example.models.RiderDutyRecordDoc
 import com.example.models.RiderProfileDoc
 import com.example.ui.theme.AquaFlowThemeTokens
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwnerRidersTabContent(
   riders: List<RiderProfileDoc>,
@@ -83,29 +86,39 @@ fun OwnerRidersTabContent(
       .padding(horizontal = horizontalPadding, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Row(
+    Surface(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
+      shape = RoundedCornerShape(14.dp),
+      color = MaterialTheme.colorScheme.surface,
+      border = BorderStroke(1.dp, extended.subtleBorder),
+      shadowElevation = 1.dp,
     ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = "Riders (${riders.size})",
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-          text = "Provision accounts without signing out, monitor duty & stock",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Riders (${riders.size})",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Text(
+            text = "Provision accounts without signing out, monitor duty & stock",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        AquaPrimaryButton(
+          text = "Add Rider",
+          onClick = { showCreateDialog = true },
+          leadingIcon = Icons.Outlined.Add,
+          testTag = "owner_add_rider_button",
         )
       }
-      AquaPrimaryButton(
-        text = "Add Rider",
-        onClick = { showCreateDialog = true },
-        leadingIcon = Icons.Outlined.Add,
-        testTag = "owner_add_rider_button",
-      )
     }
 
     if (riders.isEmpty()) {
@@ -130,25 +143,40 @@ fun OwnerRidersTabContent(
 
           Surface(
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, extended.subtleBorder),
+            shadowElevation = 1.dp,
             modifier = Modifier
               .fillMaxWidth()
               .testTag("owner_rider_card_${rider.uid}"),
           ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+              ) {
                 Column(modifier = Modifier.weight(1f)) {
-                  Text(rider.fullName.ifBlank { rider.email }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                  Text(rider.fullName.ifBlank { rider.email }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                   Text("${rider.email} • ${rider.phone.orEmpty().ifBlank { "No phone" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                   Text("Area: ${rider.assignedArea.ifBlank { "Unassigned" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                   Surface(shape = RoundedCornerShape(6.dp), color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer) {
-                    Text(if (isActive) "Active" else "Inactive", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    Text(
+                      if (isActive) "Active" else "Inactive",
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                      color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
                   }
-                  Surface(shape = RoundedCornerShape(6.dp), color = if (onDuty) extended.success.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant) {
-                    Text(if (onDuty) "On Duty" else "Off Duty", style = MaterialTheme.typography.labelSmall, color = if (onDuty) extended.success else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                  Surface(shape = RoundedCornerShape(6.dp), color = if (onDuty) extended.successContainer else MaterialTheme.colorScheme.surfaceVariant) {
+                    Text(
+                      if (onDuty) "On Duty" else "Off Duty",
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                      color = if (onDuty) extended.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
                   }
                 }
               }
@@ -164,7 +192,11 @@ fun OwnerRidersTabContent(
                 color = if (recon.isBalanced) extended.success else MaterialTheme.colorScheme.error,
               )
 
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+              FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+              ) {
                 TextButton(onClick = { stockTarget = rider }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) {
                   Text("Stock")
                 }
@@ -204,7 +236,7 @@ fun OwnerRidersTabContent(
       containerColor = MaterialTheme.colorScheme.surface,
       title = { Text("Edit Rider Profile", fontWeight = FontWeight.Bold) },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedTextField(name, { name = it }, label = { Text("Full Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
           OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
           OutlinedTextField(area, { area = it }, label = { Text("Assigned Area") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -231,7 +263,7 @@ fun OwnerRidersTabContent(
       containerColor = MaterialTheme.colorScheme.surface,
       title = { Text("Load / Reconcile Stock — ${rider.fullName}", fontWeight = FontWeight.Bold) },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedTextField(loaded, { loaded = it }, label = { Text("Full Bottles Loaded") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
           OutlinedTextField(returned, { returned = it }, label = { Text("Full Bottles Returned (optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
         }
@@ -255,7 +287,7 @@ fun OwnerRidersTabContent(
       containerColor = MaterialTheme.colorScheme.surface,
       title = { Text("Rider Account Created", fontWeight = FontWeight.Bold) },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text("Share these credentials securely with ${handoff.fullName}. For security, this password is NOT stored in Firestore or logs and will not be shown again.", style = MaterialTheme.typography.bodySmall)
           Text("Email: ${handoff.email}", fontWeight = FontWeight.SemiBold)
           Text("Temp Password: ${handoff.temporaryPassword}", fontWeight = FontWeight.SemiBold)

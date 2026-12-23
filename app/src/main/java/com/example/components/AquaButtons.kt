@@ -51,8 +51,8 @@ fun AquaPrimaryButton(
     colors = ButtonDefaults.buttonColors(
       containerColor = containerColor,
       contentColor = contentColor,
-      disabledContainerColor = containerColor.copy(alpha = 0.45f),
-      disabledContentColor = contentColor.copy(alpha = 0.85f),
+      disabledContainerColor = Color(0xFF9AC3EB),
+      disabledContentColor = Color.White,
     ),
     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     elevation = ButtonDefaults.buttonElevation(
@@ -123,7 +123,7 @@ fun AquaSecondaryButton(
     onClick = onClick,
     enabled = enabled,
     shape = MaterialTheme.shapes.medium,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
     colors = ButtonDefaults.outlinedButtonColors(
       containerColor = MaterialTheme.colorScheme.surface,
       contentColor = MaterialTheme.colorScheme.primary,

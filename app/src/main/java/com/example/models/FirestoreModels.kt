@@ -417,11 +417,13 @@ data class RiderLocationDoc(
   @DocumentId val id: String = "",
   val riderId: String = "",
   val riderName: String = "",
+  val assignedArea: String? = null,
   val dutyStatus: String = "off_duty",
   val latitude: Double? = null,
   val longitude: Double? = null,
   val accuracyMeters: Float? = null,
-  val locationStatus: String = "unavailable", // active | permission_denied | unavailable | stopped
+  val speedMps: Float? = null,
+  val locationStatus: String = "unavailable", // active | permission_denied | gps_disabled | unavailable | stopped
   val lastUpdatedMillis: Long = 0L,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )

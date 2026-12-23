@@ -62,7 +62,7 @@ fun AquaTextField(
         Text(
           text = placeholder,
           style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       },
       leadingIcon = leadingIcon?.let { icon ->
@@ -86,7 +86,7 @@ fun AquaTextField(
         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
         errorContainerColor = MaterialTheme.colorScheme.surface,
         focusedBorderColor = accentColor,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
         errorBorderColor = MaterialTheme.colorScheme.error,
         cursorColor = accentColor,
       ),
@@ -148,7 +148,7 @@ fun AquaPasswordField(
         Text(
           text = placeholder,
           style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       },
       leadingIcon = {
@@ -186,7 +186,7 @@ fun AquaPasswordField(
         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
         errorContainerColor = MaterialTheme.colorScheme.surface,
         focusedBorderColor = accentColor,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
         errorBorderColor = MaterialTheme.colorScheme.error,
         cursorColor = accentColor,
       ),

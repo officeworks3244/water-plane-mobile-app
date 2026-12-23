@@ -21,16 +21,20 @@ import com.example.models.RiderProfileDoc
 import com.example.models.UrgentRequestDoc
 import com.example.repositories.FirestoreOwnerOperationsRepository
 import com.example.repositories.OwnerOperationsRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class OwnerOperationsViewModel(
   private val repository: OwnerOperationsRepository,
+  initialLoadState: OwnerDataLoadState = OwnerDataLoadState.Loading,
 ) : ViewModel() {
 
   private val _opsBanner = MutableStateFlow<OwnerActionState>(OwnerActionState())
@@ -39,41 +43,94 @@ class OwnerOperationsViewModel(
   private val _lastCreatedRider = MutableStateFlow<CreatedRiderCredentialHandoff?>(null)
   val lastCreatedRider: StateFlow<CreatedRiderCredentialHandoff?> = _lastCreatedRider.asStateFlow()
 
+  private val _dataLoadState = MutableStateFlow<OwnerDataLoadState>(initialLoadState)
+  val dataLoadState: StateFlow<OwnerDataLoadState> = _dataLoadState.asStateFlow()
+
+  private val retryTrigger = MutableStateFlow(0)
+  private val failedSources = mutableMapOf<String, String>()
+  private val loadedSources = mutableSetOf<String>()
+
   val riders: StateFlow<List<RiderProfileDoc>> =
-    repository.observeRiders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeRiders() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val orders: StateFlow<List<OrderDoc>> =
-    repository.observeOrders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeOrders() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val payments: StateFlow<List<PaymentDoc>> =
-    repository.observePayments().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observePayments() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val bottleBalances: StateFlow<List<BottleBalanceDoc>> =
-    repository.observeBottleBalances().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeBottleBalances() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val complaints: StateFlow<List<ComplaintDoc>> =
-    repository.observeComplaints().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeComplaints() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val urgentRequests: StateFlow<List<UrgentRequestDoc>> =
-    repository.observeUrgentRequests().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeUrgentRequests() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val dailyStockRecords: StateFlow<List<DailyStockRecordDoc>> =
-    repository.observeDailyStockRecords().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeDailyStockRecords() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val ledgerEntries: StateFlow<List<LedgerEntryDoc>> =
-    repository.observeLedgerEntries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeLedgerEntries() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val riderDutyRecords: StateFlow<List<RiderDutyRecordDoc>> =
-    repository.observeRiderDutyRecords().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeRiderDutyRecords() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val riderLocations: StateFlow<List<RiderLocationDoc>> =
-    repository.observeRiderLocations().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeRiderLocations() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val assignments: StateFlow<List<CustomerRiderAssignmentDoc>> =
-    repository.observeAssignments().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeAssignments() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val auditLogs: StateFlow<List<AuditLogDoc>> =
-    repository.observeAuditLogs().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeAuditLogs() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+  fun reportStreamLoaded(source: String) {
+    synchronized(this) {
+      loadedSources.add(source)
+      failedSources.remove(source)
+      _dataLoadState.value = if (failedSources.isEmpty()) {
+        OwnerDataLoadState.Ready
+      } else {
+        OwnerDataLoadState.Error(
+          message = failedSources.values.first(),
+          failedSources = failedSources.keys.toSet(),
+        )
+      }
+    }
+  }
+
+  fun reportStreamError(source: String, error: Throwable) {
+    synchronized(this) {
+      failedSources[source] = formatOwnerFirestoreError(source, error)
+      _dataLoadState.value = OwnerDataLoadState.Error(
+        message = failedSources.values.first(),
+        failedSources = failedSources.keys.toSet(),
+      )
+    }
+  }
+
+  fun retryDataLoad() {
+    synchronized(this) {
+      failedSources.clear()
+      loadedSources.clear()
+    }
+    _dataLoadState.value = OwnerDataLoadState.Loading
+    retryTrigger.update { it + 1 }
+  }
 
   fun clearBanner() {
     _opsBanner.update { it.copy(bannerMessage = null, isError = false) }
@@ -246,9 +303,16 @@ class OwnerOperationsViewModel(
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       val db = FirebaseProvider.firestore(appContext)
       val auth = FirebaseProvider.auth()
-      return OwnerOperationsViewModel(
-        repository = FirestoreOwnerOperationsRepository(appContext, db, auth),
-      ) as T
+      lateinit var vm: OwnerOperationsViewModel
+      val repo = FirestoreOwnerOperationsRepository(
+        context = appContext,
+        db = db,
+        auth = auth,
+        onStreamLoaded = { source -> vm.reportStreamLoaded(source) },
+        onStreamError = { source, err -> vm.reportStreamError(source, err) },
+      )
+      vm = OwnerOperationsViewModel(repository = repo)
+      return vm as T
     }
   }
 }

@@ -17,9 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,15 +82,28 @@ fun OwnerLedgerTabContent(
       .padding(horizontal = horizontalPadding, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Text("Financial Ledger (${ledgerEntries.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Surface(
+      shape = RoundedCornerShape(12.dp),
+      color = MaterialTheme.colorScheme.surface,
+      border = BorderStroke(1.dp, extended.subtleBorder),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Text(
+        "Financial Ledger (${ledgerEntries.size})",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+      )
+    }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), border = BorderStroke(1.dp, extended.subtleBorder), modifier = Modifier.weight(1f)) {
+      Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, extended.subtleBorder), modifier = Modifier.weight(1f)) {
         Column(modifier = Modifier.padding(10.dp)) {
           Text("Daily Bottle Sales", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text(formatBidiPkr(totalDailySales, language), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = extended.success)
         }
       }
-      Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), border = BorderStroke(1.dp, extended.subtleBorder), modifier = Modifier.weight(1f)) {
+      Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, extended.subtleBorder), modifier = Modifier.weight(1f)) {
         Column(modifier = Modifier.padding(10.dp)) {
           Text("Monthly Bill Payments", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text(formatBidiPkr(totalMonthlyBills, language), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -99,15 +114,39 @@ fun OwnerLedgerTabContent(
     OutlinedTextField(
       value = query,
       onValueChange = { query = it },
-      placeholder = { Text("Search customer, description, reference...") },
+      placeholder = { Text("Search customer, description, reference...", color = MaterialTheme.colorScheme.onSurfaceVariant) },
       leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
       singleLine = true,
+      colors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surface,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+      ),
       modifier = Modifier.fillMaxWidth().testTag("owner_ledger_search_input"),
     )
 
     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       listOf("all" to "All", "verified_payment" to "Verified", "monthly_bill" to "Bills", "daily_sale" to "Daily", "advance_adjustment" to "Advance").forEach { (k, label) ->
-        FilterChip(selected = typeFilter == k, onClick = { typeFilter = k }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
+        val isSel = typeFilter == k
+        FilterChip(
+          selected = isSel,
+          onClick = { typeFilter = k },
+          label = { Text(label, fontWeight = FontWeight.SemiBold) },
+          colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+          ),
+          border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = isSel,
+            borderColor = MaterialTheme.colorScheme.outline,
+            selectedBorderColor = MaterialTheme.colorScheme.primary,
+          ),
+          modifier = Modifier.heightIn(min = 48.dp),
+        )
       }
     }
 
@@ -122,13 +161,13 @@ fun OwnerLedgerTabContent(
         items(filtered, key = { it.id.ifBlank { "${it.customerId}_${it.referenceId}" } }) { entry ->
           Surface(
             shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, extended.subtleBorder),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(customerNames[entry.customerId] ?: entry.customerId, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(customerNames[entry.customerId] ?: entry.customerId, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(formatBidiPkr(entry.amount, language), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
               }
               Text(entry.description, style = MaterialTheme.typography.bodySmall)

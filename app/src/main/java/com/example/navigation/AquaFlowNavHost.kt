@@ -5,10 +5,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,6 +23,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.components.AquaAppBackground
+import com.example.components.AquaBackdropVariant
 import com.example.components.AquaEmptyView
 import com.example.components.AquaErrorView
 import com.example.components.AquaLoadingView
@@ -119,6 +127,7 @@ fun AquaFlowNavHost(
   val authErrorText = authState.errorMessage ?: authState.infoMessage
 
   val performSignOut: () -> Unit = {
+    com.example.firebase.RiderLocationForegroundService.stop(context.applicationContext)
     authViewModel?.signOut(context) {
       navController.navigate(NavRoutes.ROUTE_ROLE_SELECTION) {
         popUpTo(navController.graph.id) { inclusive = true }
@@ -786,6 +795,29 @@ fun AquaFlowNavHost(
             onRetry = performSignOut,
             showLanguageSelector = true,
           )
+        }
+      } else {
+        AquaAppBackground(variant = AquaBackdropVariant.LIGHT) {
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .windowInsetsPadding(WindowInsets.safeDrawing),
+            contentAlignment = Alignment.Center,
+          ) {
+            if (authState.sessionState is AuthSessionState.SignedOut) {
+              AquaErrorView(
+                title = strings.authAccessDenied,
+                subtitle = strings.stateErrorSubtitle,
+                onRetry = performSignOut,
+                showLanguageSelector = true,
+              )
+            } else {
+              AquaLoadingView(
+                message = strings.stateLoadingDefault,
+                showLanguageSelector = true,
+              )
+            }
+          }
         }
       }
     }

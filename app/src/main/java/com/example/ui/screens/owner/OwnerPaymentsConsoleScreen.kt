@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -44,11 +43,11 @@ import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -56,20 +55,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
-import com.example.models.AdminProfileDoc
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +78,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaEmptyView
+import com.example.components.AquaErrorView
 import com.example.components.AquaLanguageSelector
+import com.example.components.AquaLoadingView
 import com.example.components.AquaNoticeBanner
 import com.example.components.AquaPrimaryButton
 import com.example.components.AquaSecondaryButton
@@ -121,6 +120,7 @@ import com.example.models.formatDateOnly
 import com.example.ui.theme.AquaFlowThemeTokens
 import com.example.viewmodels.OwnerActionState
 import com.example.viewmodels.OwnerConsoleTab
+import com.example.viewmodels.OwnerDataLoadState
 import com.example.viewmodels.OwnerOperationsViewModel
 import com.example.viewmodels.OwnerPaymentsViewModel
 
@@ -140,11 +140,12 @@ fun OwnerPaymentsConsoleScreen(
   val cashCollections by viewModel.cashCollections.collectAsStateWithLifecycle()
   val monthlyBills by viewModel.monthlyBills.collectAsStateWithLifecycle()
   val handovers by viewModel.handovers.collectAsStateWithLifecycle()
-  val admins by viewModel.admins.collectAsStateWithLifecycle()
   val currentAdminProfile by viewModel.currentAdminProfile.collectAsStateWithLifecycle()
+  val payLoadState by viewModel.dataLoadState.collectAsStateWithLifecycle()
   val isPrimaryOwner = userDoc.role.equals("owner", ignoreCase = true)
 
   val opsBanner = operationsViewModel?.opsBanner?.collectAsStateWithLifecycle()?.value ?: OwnerActionState()
+  val opsLoadState = operationsViewModel?.dataLoadState?.collectAsStateWithLifecycle()?.value ?: OwnerDataLoadState.Ready
   val riders = operationsViewModel?.riders?.collectAsStateWithLifecycle()?.value ?: emptyList()
   val orders = operationsViewModel?.orders?.collectAsStateWithLifecycle()?.value ?: emptyList()
   val payments = operationsViewModel?.payments?.collectAsStateWithLifecycle()?.value ?: emptyList()
@@ -158,13 +159,19 @@ fun OwnerPaymentsConsoleScreen(
   val createdRiderHandoff = operationsViewModel?.lastCreatedRider?.collectAsStateWithLifecycle()?.value
 
   val mergedBanner = if (opsBanner.bannerMessage != null) opsBanner else actionState
+  val mergedLoadState = when {
+    payLoadState is OwnerDataLoadState.Error -> payLoadState
+    opsLoadState is OwnerDataLoadState.Error -> opsLoadState
+    payLoadState is OwnerDataLoadState.Loading && opsLoadState is OwnerDataLoadState.Loading -> OwnerDataLoadState.Loading
+    else -> OwnerDataLoadState.Ready
+  }
 
   OwnerPaymentsConsoleContent(
     ownerName = userDoc.fullName.ifBlank { userDoc.email },
     isPrimaryOwner = isPrimaryOwner,
-    adminPermissions = currentAdminProfile?.permissions,
     isAccountSuspended = !isPrimaryOwner && currentAdminProfile != null &&
       !currentAdminProfile!!.accountStatus.equals("active", ignoreCase = true),
+    dataLoadState = mergedLoadState,
     selectedTab = selectedTab,
     actionState = mergedBanner.copy(isProcessing = actionState.isProcessing || opsBanner.isProcessing),
     customers = customers,
@@ -172,7 +179,6 @@ fun OwnerPaymentsConsoleScreen(
     cashCollections = cashCollections,
     monthlyBills = monthlyBills,
     handovers = handovers,
-    admins = admins,
     deliveries = deliveries,
     riders = riders,
     orders = orders,
@@ -186,6 +192,10 @@ fun OwnerPaymentsConsoleScreen(
     riderLocations = riderLocations,
     createdRiderHandoff = createdRiderHandoff,
     onSelectTab = viewModel::selectTab,
+    onRetryDataLoad = {
+      viewModel.retryDataLoad()
+      operationsViewModel?.retryDataLoad()
+    },
     onDismissBanner = {
       viewModel.clearBanner()
       operationsViewModel?.clearBanner()
@@ -195,10 +205,6 @@ fun OwnerPaymentsConsoleScreen(
     onUpdateRate = viewModel::updateBottleRate,
     onGenerateBill = viewModel::generateMonthlyBillForCustomer,
     onSubmitHandover = viewModel::submitRiderHandover,
-    onCreateAdmin = viewModel::createAdmin,
-    onUpdateAdminStatus = viewModel::updateAdminStatus,
-    onUpdateAdminPermissions = viewModel::updateAdminPermissions,
-    onResetAdminPassword = viewModel::sendAdminPasswordReset,
     onSaveCustomer = { doc, isNew -> operationsViewModel?.saveCustomer(doc, isNew) },
     onToggleCustomerStatus = { uid, st -> operationsViewModel?.updateCustomerStatus(uid, st) },
     onAssignCustomerRider = { cust, rider -> operationsViewModel?.assignCustomerToRider(cust, rider) },
@@ -223,8 +229,8 @@ fun OwnerPaymentsConsoleScreen(
 fun OwnerPaymentsConsoleContent(
   ownerName: String,
   isPrimaryOwner: Boolean = true,
-  adminPermissions: Map<String, Boolean>? = null,
   isAccountSuspended: Boolean = false,
+  dataLoadState: OwnerDataLoadState = OwnerDataLoadState.Ready,
   selectedTab: OwnerConsoleTab,
   actionState: OwnerActionState,
   customers: List<CustomerProfileDoc>,
@@ -232,7 +238,6 @@ fun OwnerPaymentsConsoleContent(
   cashCollections: List<CashCollectionDoc>,
   monthlyBills: List<MonthlyBillDoc>,
   handovers: List<RiderCashHandoverDoc>,
-  admins: List<AdminProfileDoc> = emptyList(),
   deliveries: List<DeliveryDoc> = emptyList(),
   riders: List<RiderProfileDoc> = emptyList(),
   orders: List<OrderDoc> = emptyList(),
@@ -246,16 +251,13 @@ fun OwnerPaymentsConsoleContent(
   riderLocations: List<RiderLocationDoc> = emptyList(),
   createdRiderHandoff: CreatedRiderCredentialHandoff? = null,
   onSelectTab: (OwnerConsoleTab) -> Unit,
+  onRetryDataLoad: () -> Unit = {},
   onDismissBanner: () -> Unit,
   onVerifySubmission: (PaymentSubmissionDoc, String) -> Unit,
   onRejectSubmission: (PaymentSubmissionDoc, String) -> Unit,
   onUpdateRate: (String, Double) -> Unit,
   onGenerateBill: (CustomerProfileDoc, String, Double) -> Unit,
   onSubmitHandover: (String, Double, String, String) -> Unit,
-  onCreateAdmin: (String, String, String, Map<String, Boolean>) -> Unit = { _, _, _, _ -> },
-  onUpdateAdminStatus: (String, String) -> Unit = { _, _ -> },
-  onUpdateAdminPermissions: (String, Map<String, Boolean>) -> Unit = { _, _ -> },
-  onResetAdminPassword: (String) -> Unit = {},
   onSaveCustomer: (CustomerProfileDoc, Boolean) -> Unit = { _, _ -> },
   onToggleCustomerStatus: (String, String) -> Unit = { _, _ -> },
   onAssignCustomerRider: (CustomerProfileDoc, RiderProfileDoc) -> Unit = { _, _ -> },
@@ -276,33 +278,8 @@ fun OwnerPaymentsConsoleContent(
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
-  val visibleTabs = remember(isPrimaryOwner, adminPermissions) {
-    if (isPrimaryOwner) {
-      OwnerConsoleTab.entries
-    } else if (adminPermissions == null) {
-      emptyList()
-    } else {
-      OwnerConsoleTab.entries.filter { tab ->
-        when (tab) {
-          OwnerConsoleTab.DASHBOARD -> true
-          OwnerConsoleTab.CUSTOMERS -> adminPermissions["customers"] == true
-          OwnerConsoleTab.RIDERS -> adminPermissions["riders"] == true
-          OwnerConsoleTab.ORDERS -> adminPermissions["orders"] == true || adminPermissions["deliveries"] == true
-          OwnerConsoleTab.STOCK -> adminPermissions["stock"] == true
-          OwnerConsoleTab.APPROVALS -> adminPermissions["payments"] == true
-          OwnerConsoleTab.RATES -> adminPermissions["customers"] == true || adminPermissions["payments"] == true
-          OwnerConsoleTab.BILLING -> adminPermissions["payments"] == true || adminPermissions["reports"] == true
-          OwnerConsoleTab.LEDGER -> adminPermissions["payments"] == true || adminPermissions["reports"] == true
-          OwnerConsoleTab.HANDOVER -> adminPermissions["riders"] == true || adminPermissions["payments"] == true
-          OwnerConsoleTab.COMPLAINTS -> adminPermissions["complaints"] == true
-          OwnerConsoleTab.LOCATION -> adminPermissions["riders"] == true
-          OwnerConsoleTab.REPORTS -> adminPermissions["reports"] == true
-          OwnerConsoleTab.ADMINS -> false
-        }
-      }
-    }
-  }
-  val effectiveTab = if (selectedTab in visibleTabs) selectedTab else visibleTabs.firstOrNull()
+  val visibleTabs = OwnerConsoleTab.entries
+  val effectiveTab = if (selectedTab in visibleTabs) selectedTab else OwnerConsoleTab.DASHBOARD
   val pendingCount = remember(submissions) {
     submissions.count { it.status.equals("pending_verification", ignoreCase = true) }
   }
@@ -328,96 +305,126 @@ fun OwnerPaymentsConsoleContent(
       Column(
         modifier = Modifier
           .fillMaxSize()
-          .widthIn(max = 720.dp),
+          .widthIn(max = 960.dp),
       ) {
-        // Header
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = 12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        // Opaque crisp top header & navigation strip so text never overlaps artwork splashes
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          color = MaterialTheme.colorScheme.surface,
+          shadowElevation = 2.dp,
         ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = strings.ownerConsoleTitle,
-              style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-              color = MaterialTheme.colorScheme.onBackground,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-              text = strings.ownerConsoleSubtitle(ownerName, pendingCount),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+          Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = strings.ownerConsoleTitle,
+                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurface,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text = strings.ownerConsoleSubtitle(ownerName, pendingCount),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+              IconButton(
+                onClick = onRetryDataLoad,
+                modifier = Modifier.testTag("owner_refresh_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Refresh,
+                  contentDescription = strings.stateRetry,
+                  tint = MaterialTheme.colorScheme.primary,
+                )
+              }
+              IconButton(
+                onClick = onSignOut,
+                modifier = Modifier.testTag("owner_sign_out_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Outlined.Logout,
+                  contentDescription = strings.riderSignOutCta,
+                  tint = MaterialTheme.colorScheme.primary,
+                )
+              }
+              AquaLanguageSelector(compact = true)
+            }
+
+            if (!isAccountSuspended) {
+              LazyRow(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .testTag("owner_tabs_row"),
+                contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                items(visibleTabs) { tab ->
+                  val isSelected = tab == effectiveTab
+                  val tabTitle = strings.ownerTabLabel(tab)
+                  FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectTab(tab) },
+                    leadingIcon = {
+                      Icon(
+                        imageVector = tabIcon(tab),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                      )
+                    },
+                    label = {
+                      val label = if (tab == OwnerConsoleTab.APPROVALS && pendingCount > 0) {
+                        "$tabTitle ($pendingCount)"
+                      } else {
+                        tabTitle
+                      }
+                      Text(label, fontWeight = FontWeight.SemiBold)
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                      containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                      labelColor = MaterialTheme.colorScheme.onSurface,
+                      iconColor = MaterialTheme.colorScheme.primary,
+                      selectedContainerColor = MaterialTheme.colorScheme.primary,
+                      selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                      selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                      enabled = true,
+                      selected = isSelected,
+                      borderColor = MaterialTheme.colorScheme.outline,
+                      selectedBorderColor = MaterialTheme.colorScheme.primary,
+                    ),
+                    modifier = Modifier
+                      .heightIn(min = 48.dp)
+                      .testTag("owner_tab_${tab.name.lowercase()}"),
+                  )
+                }
+              }
+            }
+            HorizontalDivider(color = extended.subtleBorder, thickness = 1.dp)
           }
-          IconButton(
-            onClick = onSignOut,
-            modifier = Modifier.testTag("owner_sign_out_button"),
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Outlined.Logout,
-              contentDescription = strings.riderSignOutCta,
-              tint = MaterialTheme.colorScheme.primary,
-            )
-          }
-          AquaLanguageSelector(compact = true)
         }
 
         if (isAccountSuspended) {
-          Box(modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 24.dp)) {
-            AquaNoticeBanner(
-              kind = AuthNoticeKind.ERROR,
-              title = strings.authAccessDenied,
-              message = strings.ownerOnlyAdminCreationError,
-              testTag = "owner_suspended_banner",
-            )
-          }
-        } else {
-          // Section tabs
-          LazyRow(
+          AquaErrorView(
+            title = strings.authAccessDenied,
+            subtitle = strings.ownerOnlyAdminCreationError,
+            retryLabel = strings.riderSignOutCta,
+            onRetry = onSignOut,
             modifier = Modifier
-              .fillMaxWidth()
-              .testTag("owner_tabs_row"),
-            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            items(visibleTabs) { tab ->
-              val isSelected = tab == effectiveTab
-              val tabTitle = strings.ownerTabLabel(tab)
-              FilterChip(
-                selected = isSelected,
-                onClick = { onSelectTab(tab) },
-                leadingIcon = {
-                  Icon(
-                    imageVector = tabIcon(tab),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                  )
-                },
-                label = {
-                  val label = if (tab == OwnerConsoleTab.APPROVALS && pendingCount > 0) {
-                    "$tabTitle ($pendingCount)"
-                  } else {
-                    tabTitle
-                  }
-                  Text(label, fontWeight = FontWeight.SemiBold)
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                  selectedContainerColor = MaterialTheme.colorScheme.primary,
-                  selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                  selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-                modifier = Modifier
-                  .heightIn(min = 48.dp)
-                  .testTag("owner_tab_${tab.name.lowercase()}"),
-              )
-            }
-          }
-
+              .padding(top = 16.dp)
+              .testTag("owner_suspended_banner"),
+          )
+        } else {
           if (actionState.bannerMessage != null) {
             Box(modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 6.dp)) {
               AquaNoticeBanner(
@@ -430,15 +437,51 @@ fun OwnerPaymentsConsoleContent(
             }
           }
 
-          when (effectiveTab) {
-            null -> Box(modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 24.dp)) {
-              AquaNoticeBanner(
-                kind = AuthNoticeKind.WARNING,
-                title = strings.authAccessDenied,
-                message = strings.ownerOnlyAdminCreationError,
-                testTag = "owner_no_permissions_banner",
-              )
+          if (dataLoadState is OwnerDataLoadState.Error) {
+            Box(modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 6.dp)) {
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .testTag("owner_data_error_banner"),
+              ) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Text(
+                    text = dataLoadState.message,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.weight(1f),
+                  )
+                  TextButton(
+                    onClick = onRetryDataLoad,
+                    modifier = Modifier
+                      .heightIn(min = 48.dp)
+                      .testTag("owner_data_retry_button"),
+                  ) {
+                    Text(strings.stateRetry, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                  }
+                }
+              }
             }
+          }
+
+          if (dataLoadState is OwnerDataLoadState.Loading && customers.isEmpty() && riders.isEmpty() && orders.isEmpty() && deliveries.isEmpty()) {
+            AquaLoadingView(
+              message = strings.stateLoadingDefault,
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("owner_data_loading_view"),
+            )
+          } else {
+            when (effectiveTab) {
             OwnerConsoleTab.DASHBOARD -> {
               val today = remember { formatDateOnly(System.currentTimeMillis()) }
               val month = remember { currentYearMonth() }
@@ -506,6 +549,11 @@ fun OwnerPaymentsConsoleContent(
               horizontalPadding = horizontalPadding,
               onAssignOrder = onAssignOrder,
               onUpdateStatus = onUpdateOrderStatus,
+            )
+            OwnerConsoleTab.DELIVERIES -> OwnerDeliveriesTabContent(
+              deliveries = deliveries,
+              riders = riders,
+              horizontalPadding = horizontalPadding,
             )
             OwnerConsoleTab.STOCK -> OwnerStockTabContent(
               stockRecords = dailyStockRecords,
@@ -585,16 +633,7 @@ fun OwnerPaymentsConsoleContent(
               urgentRequests = urgentRequests,
               horizontalPadding = horizontalPadding,
             )
-            OwnerConsoleTab.ADMINS -> AdminsTabContent(
-              admins = admins,
-              isPrimaryOwner = isPrimaryOwner,
-              isProcessing = actionState.isProcessing,
-              horizontalPadding = horizontalPadding,
-              onCreateAdmin = onCreateAdmin,
-              onUpdateStatus = onUpdateAdminStatus,
-              onUpdatePermissions = onUpdateAdminPermissions,
-              onResetPassword = onResetAdminPassword,
-            )
+            }
           }
         }
       }
@@ -640,8 +679,9 @@ private fun tabIcon(tab: OwnerConsoleTab): ImageVector = when (tab) {
   OwnerConsoleTab.CUSTOMERS -> Icons.Outlined.Group
   OwnerConsoleTab.RIDERS -> Icons.Outlined.LocalShipping
   OwnerConsoleTab.ORDERS -> Icons.Outlined.ShoppingBag
+  OwnerConsoleTab.DELIVERIES -> Icons.Outlined.FactCheck
   OwnerConsoleTab.STOCK -> Icons.Outlined.Inventory2
-  OwnerConsoleTab.APPROVALS -> Icons.Outlined.FactCheck
+  OwnerConsoleTab.APPROVALS -> Icons.Outlined.CheckCircle
   OwnerConsoleTab.RATES -> Icons.Outlined.Sell
   OwnerConsoleTab.BILLING -> Icons.Outlined.ReceiptLong
   OwnerConsoleTab.LEDGER -> Icons.Outlined.MenuBook
@@ -649,7 +689,6 @@ private fun tabIcon(tab: OwnerConsoleTab): ImageVector = when (tab) {
   OwnerConsoleTab.COMPLAINTS -> Icons.Outlined.ReportProblem
   OwnerConsoleTab.LOCATION -> Icons.Outlined.LocationOn
   OwnerConsoleTab.REPORTS -> Icons.Outlined.Assessment
-  OwnerConsoleTab.ADMINS -> Icons.Outlined.AdminPanelSettings
 }
 
 @Composable
@@ -918,16 +957,39 @@ private fun BillingTabContent(
                   selected = isSel,
                   onClick = { selectedCustomerId = cust.uid },
                   label = { Text(cust.fullName.ifBlank { cust.email.ifBlank { strings.roleCustomerTitle } }, maxLines = 1) },
+                  colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                  ),
+                  border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isSel,
+                    borderColor = MaterialTheme.colorScheme.outline,
+                    selectedBorderColor = MaterialTheme.colorScheme.primary,
+                  ),
                   modifier = Modifier.heightIn(min = 48.dp),
                 )
               }
             }
           }
+          val billingFieldColors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
           OutlinedTextField(
             value = billingMonth,
             onValueChange = { billingMonth = it.trim().take(7) },
             label = { Text(strings.ownerBillingMonthLabel) },
             singleLine = true,
+            colors = billingFieldColors,
             modifier = Modifier
               .fillMaxWidth()
               .testTag("owner_billing_month_input"),
@@ -938,6 +1000,7 @@ private fun BillingTabContent(
             label = { Text(strings.ownerAdvanceCreditLabel) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            colors = billingFieldColors,
             modifier = Modifier
               .fillMaxWidth()
               .testTag("owner_billing_advance_input"),
@@ -1081,17 +1144,40 @@ private fun HandoverTabContent(
                   selected = activeRiderId == rid,
                   onClick = { selectedRiderId = rid },
                   label = { Text(strings.riderIndexedLabel(idx + 1)) },
+                  colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                  ),
+                  border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = activeRiderId == rid,
+                    borderColor = MaterialTheme.colorScheme.outline,
+                    selectedBorderColor = MaterialTheme.colorScheme.primary,
+                  ),
                   modifier = Modifier.heightIn(min = 48.dp),
                 )
               }
             }
           }
 
+          val handoverFieldColors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
           OutlinedTextField(
             value = handoverDate,
             onValueChange = { handoverDate = it.trim().take(10) },
             label = { Text(strings.ownerHandoverDateLabel) },
             singleLine = true,
+            colors = handoverFieldColors,
             modifier = Modifier
               .fillMaxWidth()
               .testTag("owner_handover_date_input"),
@@ -1144,6 +1230,7 @@ private fun HandoverTabContent(
             label = { Text(strings.ownerActualCashLabel) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            colors = handoverFieldColors,
             modifier = Modifier
               .fillMaxWidth()
               .testTag("owner_handover_actual_input"),
@@ -1173,6 +1260,7 @@ private fun HandoverTabContent(
             onValueChange = { ownerNote = it.take(200) },
             label = { Text(strings.ownerVerificationNoteLabel) },
             maxLines = 2,
+            colors = handoverFieldColors,
             modifier = Modifier.fillMaxWidth(),
           )
 
@@ -1193,11 +1281,19 @@ private fun HandoverTabContent(
 
     if (reconciliation.customerCollections.isNotEmpty()) {
       item {
-        Text(
-          text = strings.ownerCustomerCollectionsTitle(reconciliation.customerCollections.size),
-          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-          color = MaterialTheme.colorScheme.onBackground,
-        )
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = MaterialTheme.shapes.medium,
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, extended.subtleBorder),
+        ) {
+          Text(
+            text = strings.ownerCustomerCollectionsTitle(reconciliation.customerCollections.size),
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+          )
+        }
       }
       items(reconciliation.customerCollections, key = { it.id.ifBlank { it.referenceId } }) { col ->
         Surface(
@@ -1237,11 +1333,19 @@ private fun HandoverTabContent(
 
     if (handovers.isNotEmpty()) {
       item {
-        Text(
-          text = strings.ownerSavedHandoversTitle,
-          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-          color = MaterialTheme.colorScheme.onBackground,
-        )
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = MaterialTheme.shapes.medium,
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, extended.subtleBorder),
+        ) {
+          Text(
+            text = strings.ownerSavedHandoversTitle,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+          )
+        }
       }
       items(handovers, key = { it.id.ifBlank { it.referenceId } }) { ho ->
         Surface(
@@ -1351,6 +1455,18 @@ private fun VerifySubmissionDialog(
             selected = selected == type,
             onClick = { selected = type },
             label = { Text(strings.cashCollectionTypeLabel(type)) },
+            colors = FilterChipDefaults.filterChipColors(
+              containerColor = MaterialTheme.colorScheme.surface,
+              labelColor = MaterialTheme.colorScheme.onSurface,
+              selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+              selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+              enabled = true,
+              selected = selected == type,
+              borderColor = MaterialTheme.colorScheme.outline,
+              selectedBorderColor = MaterialTheme.colorScheme.primary,
+            ),
             modifier = Modifier
               .fillMaxWidth()
               .heightIn(min = 48.dp),
@@ -1408,6 +1524,12 @@ private fun RejectSubmissionDialog(
           value = reason,
           onValueChange = { reason = it.take(180) },
           label = { Text(strings.ownerRejectReasonLabel) },
+          colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+          ),
           modifier = Modifier.fillMaxWidth(),
         )
       }
@@ -1459,6 +1581,12 @@ private fun EditCustomerRateDialog(
           label = { Text(strings.ownerSetRateFieldLabel) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+          colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+          ),
           modifier = Modifier
             .fillMaxWidth()
             .testTag("owner_rate_dialog_input"),

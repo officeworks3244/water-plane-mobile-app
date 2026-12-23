@@ -3,6 +3,8 @@ package com.example.ui.screens.owner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +39,7 @@ import com.example.models.RiderProfileDoc
 import com.example.models.UrgentRequestDoc
 import com.example.ui.theme.AquaFlowThemeTokens
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwnerComplaintsUrgentTabContent(
   complaints: List<ComplaintDoc>,
@@ -62,7 +66,21 @@ fun OwnerComplaintsUrgentTabContent(
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     item(key = "urgent_header") {
-      Text("Urgent Water Requests (${urgentRequests.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.subtleBorder),
+        shadowElevation = 1.dp,
+      ) {
+        Text(
+          text = "Urgent Water Requests (${urgentRequests.size})",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+      }
     }
 
     if (urgentRequests.isEmpty()) {
@@ -74,19 +92,24 @@ fun OwnerComplaintsUrgentTabContent(
         val assigned = req.riderId?.let { riderNames[it] } ?: "Unassigned"
         Surface(
           shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+          color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, extended.subtleBorder),
+          shadowElevation = 1.dp,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              Text("${customerNames[req.customerId] ?: req.customerId} • ${req.bottleQuantity} bottle(s)", fontWeight = FontWeight.Bold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+              Text("${customerNames[req.customerId] ?: req.customerId} • ${req.bottleQuantity} bottle(s)", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
               Text(req.status.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
             if (!req.reason.isNullOrBlank()) Text("Reason: ${req.reason}", style = MaterialTheme.typography.bodySmall)
             Text("Assigned Rider: $assigned", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (req.status == "pending" || req.status == "accepted") {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+              FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+              ) {
                 TextButton(onClick = { assignUrgentTarget = req }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) { Text("Assign Rider") }
                 TextButton(onClick = { onUpdateUrgentStatus(req.id, "fulfilled") }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) { Text("Fulfilled") }
                 TextButton(onClick = { onUpdateUrgentStatus(req.id, "rejected") }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reject") }
@@ -98,7 +121,21 @@ fun OwnerComplaintsUrgentTabContent(
     }
 
     item(key = "complaints_header") {
-      Text("Customer Complaints (${complaints.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+      Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.subtleBorder),
+        shadowElevation = 1.dp,
+      ) {
+        Text(
+          text = "Customer Complaints (${complaints.size})",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+      }
     }
 
     if (complaints.isEmpty()) {
@@ -110,13 +147,14 @@ fun OwnerComplaintsUrgentTabContent(
         val isOpen = cmp.status == "open" || cmp.status == "in_review"
         Surface(
           shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+          color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, extended.subtleBorder),
+          shadowElevation = 1.dp,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              Text("${customerNames[cmp.customerId] ?: cmp.customerId} • ${cmp.category}", fontWeight = FontWeight.Bold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+              Text("${customerNames[cmp.customerId] ?: cmp.customerId} • ${cmp.category}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
               Text(cmp.status.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = if (isOpen) MaterialTheme.colorScheme.error else extended.success)
             }
             Text(cmp.message, style = MaterialTheme.typography.bodySmall)
@@ -124,7 +162,10 @@ fun OwnerComplaintsUrgentTabContent(
               Text("Resolution: ${cmp.resolutionNote}", style = MaterialTheme.typography.labelSmall, color = extended.success)
             }
             if (isOpen) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+              FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+              ) {
                 TextButton(onClick = { resolveTarget = cmp }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) { Text("Resolve") }
               }
             }

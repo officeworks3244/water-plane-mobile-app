@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,9 +23,11 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +54,7 @@ import com.example.models.PaymentDoc
 import com.example.models.RiderProfileDoc
 import com.example.ui.theme.AquaFlowThemeTokens
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwnerCustomersTabContent(
   customers: List<CustomerProfileDoc>,
@@ -93,32 +98,42 @@ fun OwnerCustomersTabContent(
       .padding(horizontal = horizontalPadding, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Row(
+    Surface(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
+      shape = RoundedCornerShape(14.dp),
+      color = MaterialTheme.colorScheme.surface,
+      border = BorderStroke(1.dp, extended.subtleBorder),
+      shadowElevation = 1.dp,
     ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = "Customers (${customers.size})",
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-          text = "Manage plans, rates, addresses & rider assignments",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Customers (${customers.size})",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Text(
+            text = "Manage plans, rates, addresses & rider assignments",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        AquaPrimaryButton(
+          text = "Add",
+          onClick = {
+            editingCustomer = null
+            showFormDialog = true
+          },
+          leadingIcon = Icons.Outlined.Add,
+          testTag = "owner_add_customer_button",
         )
       }
-      AquaPrimaryButton(
-        text = "Add",
-        onClick = {
-          editingCustomer = null
-          showFormDialog = true
-        },
-        leadingIcon = Icons.Outlined.Add,
-        testTag = "owner_add_customer_button",
-      )
     }
 
     OutlinedTextField(
@@ -127,17 +142,43 @@ fun OwnerCustomersTabContent(
       placeholder = { Text("Search name, email, area, phone...") },
       leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
       singleLine = true,
+      colors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surface,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+        unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      ),
       modifier = Modifier
         .fillMaxWidth()
         .testTag("owner_customer_search_input"),
     )
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
       listOf("all" to "All", "daily" to "Daily", "monthly" to "Monthly", "inactive" to "Suspended").forEach { (key, label) ->
         FilterChip(
           selected = planFilter == key,
           onClick = { planFilter = key },
           label = { Text(label) },
+          colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+          ),
+          border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = planFilter == key,
+            borderColor = MaterialTheme.colorScheme.outline,
+            selectedBorderColor = MaterialTheme.colorScheme.primary,
+          ),
           modifier = Modifier.heightIn(min = 48.dp),
         )
       }
@@ -162,15 +203,20 @@ fun OwnerCustomersTabContent(
           val assignedName = cust.assignedRiderId?.let { riderNameMap[it] } ?: "Unassigned"
           Surface(
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, extended.subtleBorder),
+            shadowElevation = 1.dp,
             modifier = Modifier
               .fillMaxWidth()
               .clickable { detailTarget = cust }
               .testTag("owner_customer_card_${cust.uid}"),
           ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+              ) {
                 Column(modifier = Modifier.weight(1f)) {
                   Text(cust.fullName.ifBlank { cust.email }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                   Text("${cust.area.orEmpty().ifBlank { "No area" }} • ${cust.paymentPlan.replaceFirstChar { it.uppercase() }} • ${cust.dailyBottleQuantity}/day", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -188,7 +234,11 @@ fun OwnerCustomersTabContent(
                   )
                 }
               }
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+              FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+              ) {
                 TextButton(onClick = { assignTarget = cust }, enabled = !isProcessing && riders.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp)) {
                   Text("Assign Rider")
                 }
@@ -261,6 +311,7 @@ fun OwnerCustomersTabContent(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomerFormDialog(
   initial: CustomerProfileDoc?,
@@ -296,9 +347,26 @@ private fun CustomerFormDialog(
           OutlinedTextField(rate, { rate = it }, label = { Text("Rate (PKR)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
         }
         OutlinedTextField(slot, { slot = it }, label = { Text("Time Slot") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           listOf("daily" to "Daily", "monthly" to "Monthly").forEach { (k, label) ->
-            FilterChip(selected = plan == k, onClick = { plan = k }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
+            FilterChip(
+              selected = plan == k,
+              onClick = { plan = k },
+              label = { Text(label) },
+              colors = FilterChipDefaults.filterChipColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                labelColor = MaterialTheme.colorScheme.onSurface,
+                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+              ),
+              border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = plan == k,
+                borderColor = MaterialTheme.colorScheme.outline,
+                selectedBorderColor = MaterialTheme.colorScheme.primary,
+              ),
+              modifier = Modifier.heightIn(min = 48.dp),
+            )
           }
         }
         if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
@@ -353,7 +421,8 @@ fun AssignRiderDialog(
           riders.forEach { rider ->
             Surface(
               shape = RoundedCornerShape(10.dp),
-              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+              color = MaterialTheme.colorScheme.surfaceVariant,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
               modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)

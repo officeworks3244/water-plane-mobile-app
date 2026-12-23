@@ -99,6 +99,8 @@ class FirestoreOwnerOperationsRepository(
   private val context: Context,
   private val db: FirebaseFirestore = FirebaseProvider.firestore(context),
   private val auth: FirebaseAuth = FirebaseProvider.auth(),
+  private val onStreamLoaded: (String) -> Unit = {},
+  private val onStreamError: (String, Throwable) -> Unit = { _, _ -> },
 ) : OwnerOperationsRepository {
 
   private fun requireActorUid(): String =
@@ -108,15 +110,18 @@ class FirestoreOwnerOperationsRepository(
     emitAll(
       db.collection(collection)
         .snapshots()
-        .map { it.toObjects(T::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+        .map { snapshot ->
+          val items = snapshot.toObjects(T::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          onStreamLoaded(collection)
+          items
+        }
         .catch { e ->
           val fsErr = generateSequence(e) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
           if (fsErr == null && e is CancellationException) throw e
-          if (fsErr?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-            emit(emptyList())
-          } else {
-            throw e
-          }
+          val reported = fsErr ?: e
+          handleFirestoreError(reported, OperationType.LIST, collection)
+          onStreamError(collection, reported)
+          emit(emptyList())
         },
     )
   }

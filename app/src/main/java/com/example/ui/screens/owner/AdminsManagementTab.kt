@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -161,6 +163,7 @@ fun AdminsTabContent(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminAccountCard(
   admin: AdminProfileDoc,
@@ -240,10 +243,10 @@ fun AdminAccountCard(
       }
 
       if (isPrimaryOwner) {
-        Row(
+        FlowRow(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.End,
-          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           TextButton(
             onClick = onEditPermissions,

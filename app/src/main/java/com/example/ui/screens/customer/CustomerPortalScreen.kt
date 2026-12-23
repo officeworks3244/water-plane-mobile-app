@@ -301,7 +301,7 @@ fun CustomerPortalScreen(
       topBar = {
         Box(
           modifier = Modifier
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+            .background(MaterialTheme.colorScheme.surface)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
           CustomTopBar(

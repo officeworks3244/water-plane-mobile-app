@@ -21,19 +21,27 @@ import com.example.repositories.AdminManagementRepository
 import com.example.repositories.FirestoreAdminManagementRepository
 import com.example.repositories.FirestoreOwnerPaymentsRepository
 import com.example.repositories.OwnerPaymentsRepository
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * Single primary Owner/Admin console tabs covering all required plant management modules.
+ * Multi-admin, branch, and permission-matrix tabs are intentionally excluded.
+ */
 enum class OwnerConsoleTab(val label: String) {
   DASHBOARD("Dashboard"),
   CUSTOMERS("Customers"),
   RIDERS("Riders"),
   ORDERS("Orders"),
+  DELIVERIES("Deliveries"),
   STOCK("Stock"),
   APPROVALS("Approvals"),
   RATES("Rates"),
@@ -43,7 +51,6 @@ enum class OwnerConsoleTab(val label: String) {
   COMPLAINTS("Complaints"),
   LOCATION("Locations"),
   REPORTS("Reports"),
-  ADMINS("Admins"),
 }
 
 data class OwnerActionState(
@@ -52,11 +59,38 @@ data class OwnerActionState(
   val isError: Boolean = false,
 )
 
+sealed interface OwnerDataLoadState {
+  data object Loading : OwnerDataLoadState
+  data object Ready : OwnerDataLoadState
+  data class Error(
+    val message: String,
+    val failedSources: Set<String> = emptySet(),
+  ) : OwnerDataLoadState
+}
+
+internal fun formatOwnerFirestoreError(source: String, error: Throwable): String {
+  val fsErr = generateSequence(error) { it.cause }
+    .filterIsInstance<FirebaseFirestoreException>()
+    .firstOrNull()
+  val label = source.replaceFirstChar { it.uppercase() }
+  return when (fsErr?.code) {
+    FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+      "Access denied while loading $label. Confirm Owner authorization in Firebase."
+    FirebaseFirestoreException.Code.UNAVAILABLE ->
+      "Cannot reach Firebase for $label. Check your internet connection and tap Retry."
+    FirebaseFirestoreException.Code.FAILED_PRECONDITION ->
+      "Database configuration or index is required to load $label."
+    else -> "Could not load $label from Firebase. Tap Retry."
+  }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class OwnerPaymentsViewModel(
   private val repository: OwnerPaymentsRepository,
-  private val adminRepository: AdminManagementRepository,
+  private val adminRepository: AdminManagementRepository? = null,
   private val currentUid: String = "",
   private val isPrimaryOwner: Boolean = true,
+  private val initialLoadState: OwnerDataLoadState = OwnerDataLoadState.Loading,
 ) : ViewModel() {
 
   private val _selectedTab = MutableStateFlow(OwnerConsoleTab.DASHBOARD)
@@ -65,8 +99,15 @@ class OwnerPaymentsViewModel(
   private val _actionState = MutableStateFlow(OwnerActionState())
   val actionState: StateFlow<OwnerActionState> = _actionState.asStateFlow()
 
+  private val _dataLoadState = MutableStateFlow<OwnerDataLoadState>(initialLoadState)
+  val dataLoadState: StateFlow<OwnerDataLoadState> = _dataLoadState.asStateFlow()
+
+  private val retryTrigger = MutableStateFlow(0)
+  private val failedSources = mutableMapOf<String, String>()
+  private val loadedSources = mutableSetOf<String>()
+
   val currentAdminProfile: StateFlow<AdminProfileDoc?> =
-    if (currentUid.isNotBlank() && !isPrimaryOwner) {
+    if (adminRepository != null && currentUid.isNotBlank() && !isPrimaryOwner) {
       adminRepository.observeAdminProfile(currentUid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
     } else {
@@ -74,35 +115,61 @@ class OwnerPaymentsViewModel(
     }
 
   val customers: StateFlow<List<CustomerProfileDoc>> =
-    repository.observeAllCustomers().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeAllCustomers() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val deliveries: StateFlow<List<DeliveryDoc>> =
-    repository.observeAllDeliveries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeAllDeliveries() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val submissions: StateFlow<List<PaymentSubmissionDoc>> =
-    repository.observeAllPaymentSubmissions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeAllPaymentSubmissions() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val cashCollections: StateFlow<List<CashCollectionDoc>> =
-    repository.observeAllCashCollections().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeAllCashCollections() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val monthlyBills: StateFlow<List<MonthlyBillDoc>> =
-    repository.observeAllMonthlyBills().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeAllMonthlyBills() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
   val handovers: StateFlow<List<RiderCashHandoverDoc>> =
-    repository.observeAllHandovers().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    retryTrigger.flatMapLatest { repository.observeAllHandovers() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-  val admins: StateFlow<List<AdminProfileDoc>> =
-    if (isPrimaryOwner) {
-      adminRepository.observeAdmins().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
-    } else {
-      MutableStateFlow(emptyList())
+  fun reportStreamLoaded(source: String) {
+    synchronized(this) {
+      loadedSources.add(source)
+      failedSources.remove(source)
+      _dataLoadState.value = if (failedSources.isEmpty()) {
+        OwnerDataLoadState.Ready
+      } else {
+        OwnerDataLoadState.Error(
+          message = failedSources.values.first(),
+          failedSources = failedSources.keys.toSet(),
+        )
+      }
     }
+  }
 
-  private fun hasAnyPermission(vararg keys: String): Boolean {
-    if (isPrimaryOwner) return true
-    val profile = currentAdminProfile.value ?: return false
-    if (!profile.accountStatus.equals("active", ignoreCase = true)) return false
-    return keys.any { profile.permissions[it] == true }
+  fun reportStreamError(source: String, error: Throwable) {
+    synchronized(this) {
+      failedSources[source] = formatOwnerFirestoreError(source, error)
+      _dataLoadState.value = OwnerDataLoadState.Error(
+        message = failedSources.values.first(),
+        failedSources = failedSources.keys.toSet(),
+      )
+    }
+  }
+
+  fun retryDataLoad() {
+    synchronized(this) {
+      failedSources.clear()
+      loadedSources.clear()
+    }
+    _dataLoadState.value = OwnerDataLoadState.Loading
+    retryTrigger.update { it + 1 }
   }
 
   fun selectTab(tab: OwnerConsoleTab) {
@@ -113,82 +180,13 @@ class OwnerPaymentsViewModel(
     _actionState.update { it.copy(bannerMessage = null, isError = false) }
   }
 
-  fun createAdmin(email: String, pass: String, name: String, permissions: Map<String, Boolean>) {
-    if (_actionState.value.isProcessing) return
-    if (!isPrimaryOwner) {
-      _actionState.update { OwnerActionState(bannerMessage = "Only the primary plant owner can create admin accounts.", isError = true) }
-      return
-    }
-    _actionState.update { OwnerActionState(isProcessing = true) }
-    viewModelScope.launch {
-      adminRepository.createAdminAccount(email, pass, name, permissions)
-        .onSuccess {
-          _actionState.update { OwnerActionState(bannerMessage = "Admin account created successfully.", isError = false) }
-        }
-        .onFailure { err ->
-          _actionState.update { OwnerActionState(bannerMessage = err.localizedMessage ?: "Failed to create admin.", isError = true) }
-        }
-    }
-  }
-
-  fun updateAdminStatus(uid: String, status: String) {
-    if (_actionState.value.isProcessing) return
-    if (!isPrimaryOwner) {
-      _actionState.update { OwnerActionState(bannerMessage = "Only the primary plant owner can manage admin accounts.", isError = true) }
-      return
-    }
-    _actionState.update { OwnerActionState(isProcessing = true) }
-    viewModelScope.launch {
-      adminRepository.updateAdminStatus(uid, status)
-        .onSuccess {
-          _actionState.update { OwnerActionState(bannerMessage = "Admin status updated.", isError = false) }
-        }
-        .onFailure { err ->
-          _actionState.update { OwnerActionState(bannerMessage = err.localizedMessage ?: "Failed to update status.", isError = true) }
-        }
-    }
-  }
-
-  fun updateAdminPermissions(uid: String, permissions: Map<String, Boolean>) {
-    if (_actionState.value.isProcessing) return
-    if (!isPrimaryOwner) {
-      _actionState.update { OwnerActionState(bannerMessage = "Only the primary plant owner can edit admin permissions.", isError = true) }
-      return
-    }
-    _actionState.update { OwnerActionState(isProcessing = true) }
-    viewModelScope.launch {
-      adminRepository.updateAdminPermissions(uid, permissions)
-        .onSuccess {
-          _actionState.update { OwnerActionState(bannerMessage = "Admin permissions updated.", isError = false) }
-        }
-        .onFailure { err ->
-          _actionState.update { OwnerActionState(bannerMessage = err.localizedMessage ?: "Failed to update permissions.", isError = true) }
-        }
-    }
-  }
-
-  fun sendAdminPasswordReset(email: String) {
-    if (_actionState.value.isProcessing) return
-    if (!isPrimaryOwner) {
-      _actionState.update { OwnerActionState(bannerMessage = "Only the primary plant owner can reset admin passwords.", isError = true) }
-      return
-    }
-    _actionState.update { OwnerActionState(isProcessing = true) }
-    viewModelScope.launch {
-      adminRepository.sendPasswordReset(email)
-        .onSuccess {
-          _actionState.update { OwnerActionState(bannerMessage = "Password reset email sent.", isError = false) }
-        }
-        .onFailure { err ->
-          _actionState.update { OwnerActionState(bannerMessage = err.localizedMessage ?: "Failed to send reset email.", isError = true) }
-        }
-    }
-  }
+  private fun isOwnerAuthorized(): Boolean =
+    isPrimaryOwner || (currentAdminProfile.value?.accountStatus?.equals("active", ignoreCase = true) == true)
 
   fun updateBottleRate(customerId: String, newRate: Double) {
     if (_actionState.value.isProcessing) return
-    if (!hasAnyPermission("customers", "payments")) {
-      _actionState.update { OwnerActionState(bannerMessage = "Permission denied for customer rate management.", isError = true) }
+    if (!isOwnerAuthorized()) {
+      _actionState.update { OwnerActionState(bannerMessage = "Owner authorization is required for rate updates.", isError = true) }
       return
     }
     if (newRate <= 0.0 || newRate > 10_000.0) {
@@ -209,8 +207,8 @@ class OwnerPaymentsViewModel(
 
   fun verifySubmission(submission: PaymentSubmissionDoc, collectionType: String = "monthly_bill") {
     if (_actionState.value.isProcessing) return
-    if (!hasAnyPermission("payments")) {
-      _actionState.update { OwnerActionState(bannerMessage = "Permission denied for payment verification.", isError = true) }
+    if (!isOwnerAuthorized()) {
+      _actionState.update { OwnerActionState(bannerMessage = "Owner authorization is required for payment verification.", isError = true) }
       return
     }
     _actionState.update { OwnerActionState(isProcessing = true) }
@@ -227,8 +225,8 @@ class OwnerPaymentsViewModel(
 
   fun rejectSubmission(submission: PaymentSubmissionDoc, reason: String) {
     if (_actionState.value.isProcessing) return
-    if (!hasAnyPermission("payments")) {
-      _actionState.update { OwnerActionState(bannerMessage = "Permission denied for payment review.", isError = true) }
+    if (!isOwnerAuthorized()) {
+      _actionState.update { OwnerActionState(bannerMessage = "Owner authorization is required for payment review.", isError = true) }
       return
     }
     _actionState.update { OwnerActionState(isProcessing = true) }
@@ -249,8 +247,8 @@ class OwnerPaymentsViewModel(
     availableAdvance: Double = 0.0,
   ) {
     if (_actionState.value.isProcessing) return
-    if (!hasAnyPermission("payments", "reports")) {
-      _actionState.update { OwnerActionState(bannerMessage = "Permission denied for billing management.", isError = true) }
+    if (!isOwnerAuthorized()) {
+      _actionState.update { OwnerActionState(bannerMessage = "Owner authorization is required for billing management.", isError = true) }
       return
     }
     val result = PaymentCalculator.generateMonthlyBill(
@@ -292,8 +290,8 @@ class OwnerPaymentsViewModel(
     ownerNote: String = "",
   ) {
     if (_actionState.value.isProcessing) return
-    if (!hasAnyPermission("riders", "payments")) {
-      _actionState.update { OwnerActionState(bannerMessage = "Permission denied for cash handover reconciliation.", isError = true) }
+    if (!isOwnerAuthorized()) {
+      _actionState.update { OwnerActionState(bannerMessage = "Owner authorization is required for cash handover reconciliation.", isError = true) }
       return
     }
     val reconciliation: RiderCashReconciliation = PaymentCalculator.reconcileRiderHandover(
@@ -324,12 +322,20 @@ class OwnerPaymentsViewModel(
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       val db = FirebaseProvider.firestore(appContext)
       val auth = FirebaseProvider.auth()
-      return OwnerPaymentsViewModel(
-        repository = FirestoreOwnerPaymentsRepository(db, auth),
+      lateinit var vm: OwnerPaymentsViewModel
+      val repo = FirestoreOwnerPaymentsRepository(
+        db = db,
+        auth = auth,
+        onStreamLoaded = { source -> vm.reportStreamLoaded(source) },
+        onStreamError = { source, err -> vm.reportStreamError(source, err) },
+      )
+      vm = OwnerPaymentsViewModel(
+        repository = repo,
         adminRepository = FirestoreAdminManagementRepository(appContext, db, auth),
         currentUid = currentUid,
         isPrimaryOwner = isPrimaryOwner,
-      ) as T
+      )
+      return vm as T
     }
   }
 }

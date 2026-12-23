@@ -726,6 +726,7 @@ object UrduStrings : AppStrings {
   override val ownerTabCustomers = "کسٹمرز"
   override val ownerTabRiders = "رائیڈرز"
   override val ownerTabOrders = "آرڈرز"
+  override val ownerTabDeliveries = "ڈیلیوریز"
   override val ownerTabStock = "اسٹاک"
   override val ownerTabLedger = "لیجر"
   override val ownerTabComplaints = "شکایات"

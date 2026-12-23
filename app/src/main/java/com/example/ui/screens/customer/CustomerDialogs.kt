@@ -125,11 +125,11 @@ fun NotificationsDialog(
                   .clickable(enabled = item.isUnread) { onMarkRead(item.id) },
                 shape = MaterialTheme.shapes.medium,
                 color = if (item.isUnread) {
-                  MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                  MaterialTheme.colorScheme.primaryContainer
                 } else {
-                  MaterialTheme.colorScheme.background
+                  MaterialTheme.colorScheme.surface
                 },
-                border = BorderStroke(0.5.dp, extended.subtleBorder),
+                border = BorderStroke(1.dp, extended.subtleBorder),
               ) {
                 Row(
                   modifier = Modifier.padding(12.dp),

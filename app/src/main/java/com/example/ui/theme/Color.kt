@@ -12,8 +12,8 @@ val PureWhite = Color(0xFFFFFFFF)
 
 // Typography Neutrals
 val AquaPrimaryText = Color(0xFF172B4D)
-val AquaSecondaryText = Color(0xFF64748B)
-val AquaMutedText = Color(0xFF8A99B0)
+val AquaSecondaryText = Color(0xFF475569)
+val AquaMutedText = Color(0xFF526277)
 
 // Borders & Hairlines
 val AquaBorderLight = Color(0xFFDCE8F6)

@@ -866,14 +866,39 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // RIDER LOCATIONS (duty-scoped; rider writes own only; owner reads)
+    // RIDER LOCATIONS (PROPOSED: duty-scoped; rider writes own valid GPS only;
+    // owner/admin reads; customers denied; preserves last-known coords on stop)
     // -------------------------------------------------------------------------
+    function isValidRiderLocation(data, riderId) {
+      return data.riderId is string && data.riderId == riderId
+        && isOptionalString(data, 'riderName', 100)
+        && isOptionalString(data, 'assignedArea', 100)
+        && data.dutyStatus in ['on_duty', 'off_duty']
+        && isOptionalNumber(data, 'latitude', -90, 90)
+        && isOptionalNumber(data, 'longitude', -180, 180)
+        && isOptionalNumber(data, 'accuracyMeters', 0, 50000)
+        && isOptionalNumber(data, 'speedMps', 0, 200)
+        && data.locationStatus in ['active', 'permission_denied', 'gps_disabled', 'unavailable', 'stopped']
+        && isOptionalInt(data, 'lastUpdatedMillis', 0, 9999999999999)
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
     match /riderLocations/{riderId} {
-      allow get: if isSignedIn() && isValidId(riderId) && (isOwner() || request.auth.uid == riderId);
+      allow get: if isSignedIn() && isValidId(riderId) && (isOwner() || (isRider() && request.auth.uid == riderId));
       allow list: if isOwner();
-      allow create, update: if isValidId(riderId) && (
-        (isRider() && request.auth.uid == riderId) || isOwner()
-      );
+      allow create, update: if isValidId(riderId)
+        && isValidRiderLocation(incoming(), riderId)
+        && (
+          (
+            isRider()
+            && request.auth.uid == riderId
+            && incoming().keys().hasOnly([
+              'riderId', 'riderName', 'assignedArea', 'dutyStatus',
+              'latitude', 'longitude', 'accuracyMeters', 'speedMps',
+              'locationStatus', 'lastUpdatedMillis', 'updatedAt'
+            ])
+          ) || isOwner()
+        );
       allow delete: if isOwner();
     }
 

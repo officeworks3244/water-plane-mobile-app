@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -52,6 +55,7 @@ import com.example.models.formatDateOnly
 import com.example.ui.theme.AquaFlowThemeTokens
 import com.example.utils.OwnerExportUtils
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwnerReportsTabContent(
   customers: List<CustomerProfileDoc>,
@@ -147,7 +151,21 @@ fun OwnerReportsTabContent(
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     item(key = "rep_hdr") {
-      Text("Reports & Exports (PDF / Excel CSV)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.subtleBorder),
+        shadowElevation = 1.dp,
+      ) {
+        Text(
+          text = "Reports & Exports (PDF / Excel CSV)",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+      }
     }
     if (exportStatus != null) {
       item(key = "rep_status") {
@@ -163,14 +181,19 @@ fun OwnerReportsTabContent(
       val r = reportCards[idx]
       Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, extended.subtleBorder),
+        shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(r.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
           Text(r.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
             TextButton(
               onClick = {
                 pendingCsv = r.headers to r.rows

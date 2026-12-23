@@ -59,6 +59,8 @@ interface OwnerPaymentsRepository {
 class FirestoreOwnerPaymentsRepository(
   private val db: FirebaseFirestore,
   private val auth: FirebaseAuth,
+  private val onStreamLoaded: (String) -> Unit = {},
+  private val onStreamError: (String, Throwable) -> Unit = { _, _ -> },
 ) : OwnerPaymentsRepository {
 
   private fun requireOwnerUid(): String =
@@ -76,15 +78,18 @@ class FirestoreOwnerPaymentsRepository(
     emitAll(
       db.collection(collection)
         .snapshots()
-        .map { it.toObjects(T::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+        .map { snapshot ->
+          val items = snapshot.toObjects(T::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          onStreamLoaded(collection)
+          items
+        }
         .catch { e ->
           val fsErr = generateSequence(e) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
           if (fsErr == null && e is CancellationException) throw e
-          if (fsErr?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-            emit(emptyList())
-          } else {
-            throw e
-          }
+          val reported = fsErr ?: e
+          handleFirestoreError(reported, OperationType.LIST, collection)
+          onStreamError(collection, reported)
+          emit(emptyList())
         },
     )
   }

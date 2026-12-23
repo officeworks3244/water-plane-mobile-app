@@ -100,6 +100,7 @@ fun RiderDashboardTab(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter,
   ) {
+    val isExtraNarrow = maxWidth < 300.dp
     val horizontalPadding = adaptiveHorizontalPadding(maxWidth, compact = 12.dp, standard = 16.dp, expanded = 24.dp)
     Column(
       modifier = Modifier
@@ -258,6 +259,50 @@ fun RiderDashboardTab(
       )
 
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (isExtraNarrow) {
+          RiderKpiTile(
+            label = "Assigned Orders",
+            value = metrics.totalAssignedOrders.toString(),
+            accentColor = MaterialTheme.colorScheme.primary,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.fillMaxWidth().testTag("kpi_assigned_orders"),
+          )
+          RiderKpiTile(
+            label = "Pending",
+            value = metrics.pendingDeliveries.toString(),
+            accentColor = extended.warning,
+            containerColor = extended.warningContainer,
+            modifier = Modifier.fillMaxWidth().testTag("kpi_pending_deliveries"),
+          )
+          RiderKpiTile(
+            label = "Completed",
+            value = metrics.completedDeliveries.toString(),
+            accentColor = extended.success,
+            containerColor = extended.successContainer,
+            modifier = Modifier.fillMaxWidth().testTag("kpi_completed_deliveries"),
+          )
+          RiderKpiTile(
+            label = "Failed",
+            value = metrics.failedDeliveries.toString(),
+            accentColor = MaterialTheme.colorScheme.error,
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier.fillMaxWidth().testTag("kpi_failed_deliveries"),
+          )
+          RiderKpiTile(
+            label = "Bottles to Deliver",
+            value = metrics.totalBottlesToDeliver.toString(),
+            accentColor = MaterialTheme.colorScheme.secondary,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.fillMaxWidth().testTag("kpi_total_bottles"),
+          )
+          RiderKpiTile(
+            label = "Loaded Stock Left",
+            value = metrics.currentLoadedStock.toString(),
+            accentColor = extended.ownerAccent,
+            containerColor = extended.ownerContainer,
+            modifier = Modifier.fillMaxWidth().testTag("kpi_loaded_stock"),
+          )
+        } else {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -326,6 +371,7 @@ fun RiderDashboardTab(
               .weight(1f)
               .testTag("kpi_loaded_stock"),
           )
+        }
         }
       }
 

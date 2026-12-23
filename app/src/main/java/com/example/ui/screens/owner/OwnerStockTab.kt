@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.components.AquaEmptyView
 import com.example.components.AquaPrimaryButton
 import com.example.models.BottleBalanceDoc
 import com.example.models.CustomerProfileDoc
@@ -72,13 +75,18 @@ fun OwnerStockTabContent(
     item(key = "plant_summary") {
       Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, extended.subtleBorder),
+        shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Plant Bottle Stock", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text("Plant Bottle Stock", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             AquaPrimaryButton(text = "Record", onClick = { showPlantDialog = true }, testTag = "owner_record_plant_stock_button")
           }
           if (latest == null) {
@@ -91,12 +99,28 @@ fun OwnerStockTabContent(
     }
 
     item(key = "rider_recon_heading") {
-      Text("Rider Stock Reconciliation (Loaded = Delivered + Returned)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.subtleBorder),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          "Rider Stock Reconciliation (Loaded = Delivered + Returned)",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+      }
     }
 
     if (riders.isEmpty()) {
       item(key = "no_riders_stock") {
-        Text("No riders available for reconciliation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AquaEmptyView(
+          title = "No Riders Yet",
+          subtitle = "Add riders to track loaded, delivered, and returned bottle stock.",
+        )
       }
     } else {
       items(riders, key = { "recon_${it.uid}" }) { rider ->
@@ -104,13 +128,17 @@ fun OwnerStockTabContent(
         val recon = OwnerCalculations.computeRiderStockReconciliation(rider, deliveries, latestDuty)
         Surface(
           shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+          color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, extended.subtleBorder),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              Text(recon.riderName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(recon.riderName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
               TextButton(onClick = { riderStockTarget = rider }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) { Text("Update") }
             }
             Text("Loaded: ${recon.loadedFullBottles} | Delivered: ${recon.fullDelivered} | Returned: ${recon.returnedFullBottles} | Empties: ${recon.emptiesCollected}", style = MaterialTheme.typography.bodySmall)
@@ -126,24 +154,46 @@ fun OwnerStockTabContent(
     }
 
     item(key = "customer_empties_heading") {
-      Text("Customer-Wise Pending Empty Bottles", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(top = 6.dp))
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.subtleBorder),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(top = 4.dp),
+      ) {
+        Text(
+          "Customer-Wise Pending Empty Bottles",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+      }
     }
 
     val pendingBalances = bottleBalances.filter { it.pendingEmptyBottles > 0L || it.extraBottlesHeld > 0L }
     if (pendingBalances.isEmpty()) {
       item(key = "no_pending_empties") {
-        Text("All customers have 0 pending empty bottles.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AquaEmptyView(
+          title = "No Pending Empties",
+          subtitle = "All customers currently have 0 pending empty bottles.",
+        )
       }
     } else {
       items(pendingBalances, key = { "bal_${it.customerId}" }) { bal ->
         Surface(
           shape = RoundedCornerShape(10.dp),
-          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+          color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, extended.subtleBorder),
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(customerNames[bal.customerId] ?: bal.customerId, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(customerNames[bal.customerId] ?: bal.customerId, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text("Pending: ${bal.pendingEmptyBottles} • Extra: ${bal.extraBottlesHeld}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
           }
         }
@@ -161,7 +211,7 @@ fun OwnerStockTabContent(
       containerColor = MaterialTheme.colorScheme.surface,
       title = { Text("Record Daily Plant Stock", fontWeight = FontWeight.Bold) },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedTextField(date, { date = it }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
           OutlinedTextField(filled, { filled = it }, label = { Text("Filled Bottles") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
           OutlinedTextField(empty, { empty = it }, label = { Text("Empty Bottles") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -189,7 +239,7 @@ fun OwnerStockTabContent(
       containerColor = MaterialTheme.colorScheme.surface,
       title = { Text("Update Rider Stock — ${rider.fullName}", fontWeight = FontWeight.Bold) },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedTextField(loaded, { loaded = it }, label = { Text("Loaded Full Bottles") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
           OutlinedTextField(returned, { returned = it }, label = { Text("Returned Full Bottles") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
         }

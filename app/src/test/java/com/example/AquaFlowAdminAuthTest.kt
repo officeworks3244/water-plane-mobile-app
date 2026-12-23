@@ -1,7 +1,7 @@
 package com.example
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -11,27 +11,47 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import com.example.models.AccountRole
 import com.example.models.AdminProfileDoc
+import com.example.models.AuditLogDoc
+import com.example.models.BottleBalanceDoc
 import com.example.models.CashCollectionDoc
+import com.example.models.ComplaintDoc
 import com.example.models.CustomerProfileDoc
+import com.example.models.CustomerRiderAssignmentDoc
+import com.example.models.DailyStockRecordDoc
 import com.example.models.DeliveryDoc
+import com.example.models.LedgerEntryDoc
 import com.example.models.MonthlyBillDoc
+import com.example.models.OrderDoc
+import com.example.models.PaymentDoc
 import com.example.models.PaymentSubmissionDoc
 import com.example.models.RiderCashHandoverDoc
 import com.example.models.RiderCashReconciliation
+import com.example.models.RiderDutyRecordDoc
+import com.example.models.RiderLocationDoc
+import com.example.models.RiderProfileDoc
 import com.example.models.RoleResolutionPolicy
+import com.example.models.UrgentRequestDoc
 import com.example.models.UserRole
-import com.example.repositories.AdminManagementRepository
+import com.example.repositories.OwnerOperationsRepository
 import com.example.repositories.OwnerPaymentsRepository
-import com.google.firebase.auth.FirebaseUser
 import com.example.ui.screens.auth.OwnerLoginScreen
+import com.example.ui.screens.owner.OwnerDeliveriesTabContent
 import com.example.ui.screens.owner.OwnerPaymentsConsoleContent
+import com.example.ui.theme.AquaBorderMedium
 import com.example.ui.theme.AquaFlowTheme
+import com.example.ui.theme.AquaPrimaryBlue
+import com.example.ui.theme.AquaPrimaryText
+import com.example.ui.theme.AquaSecondaryText
 import com.example.viewmodels.LoginViewModel
 import com.example.viewmodels.OwnerActionState
 import com.example.viewmodels.OwnerConsoleTab
+import com.example.viewmodels.OwnerDataLoadState
+import com.example.viewmodels.OwnerOperationsViewModel
 import com.example.viewmodels.OwnerPaymentsViewModel
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -65,35 +85,40 @@ class AquaFlowAdminAuthTest {
     override suspend fun recordRiderCashHandover(reconciliation: RiderCashReconciliation, ownerNote: String?) = Result.success(Unit)
   }
 
-  private class FakeAdminManagementRepository : AdminManagementRepository {
-    val adminsFlow = MutableStateFlow<List<AdminProfileDoc>>(emptyList())
-    val singleProfileFlow = MutableStateFlow<AdminProfileDoc?>(null)
-    var createCalls = 0
-    var statusUpdates = 0
-
-    override fun observeAdmins(): Flow<List<AdminProfileDoc>> = adminsFlow
-    override fun observeAdminProfile(uid: String): Flow<AdminProfileDoc?> = singleProfileFlow
-    override suspend fun getAdminProfileOnce(uid: String): AdminProfileDoc? = singleProfileFlow.value
-    override suspend fun ensurePrimaryOwnerRecord(user: FirebaseUser): Result<AdminProfileDoc?> =
-      Result.success(singleProfileFlow.value)
-
-    override suspend fun createAdminAccount(
-      email: String,
-      password: String,
+  private class FakeOwnerOperationsRepository : OwnerOperationsRepository {
+    override fun observeRiders(): Flow<List<RiderProfileDoc>> = MutableStateFlow(emptyList())
+    override fun observeOrders(): Flow<List<OrderDoc>> = MutableStateFlow(emptyList())
+    override fun observePayments(): Flow<List<PaymentDoc>> = MutableStateFlow(emptyList())
+    override fun observeBottleBalances(): Flow<List<BottleBalanceDoc>> = MutableStateFlow(emptyList())
+    override fun observeComplaints(): Flow<List<ComplaintDoc>> = MutableStateFlow(emptyList())
+    override fun observeUrgentRequests(): Flow<List<UrgentRequestDoc>> = MutableStateFlow(emptyList())
+    override fun observeDailyStockRecords(): Flow<List<DailyStockRecordDoc>> = MutableStateFlow(emptyList())
+    override fun observeLedgerEntries(): Flow<List<LedgerEntryDoc>> = MutableStateFlow(emptyList())
+    override fun observeRiderDutyRecords(): Flow<List<RiderDutyRecordDoc>> = MutableStateFlow(emptyList())
+    override fun observeRiderLocations(): Flow<List<RiderLocationDoc>> = MutableStateFlow(emptyList())
+    override fun observeAssignments(): Flow<List<CustomerRiderAssignmentDoc>> = MutableStateFlow(emptyList())
+    override fun observeAuditLogs(): Flow<List<AuditLogDoc>> = MutableStateFlow(emptyList())
+    override suspend fun saveCustomer(customer: CustomerProfileDoc, isNew: Boolean) = Result.success(Unit)
+    override suspend fun updateCustomerStatus(uid: String, newStatus: String) = Result.success(Unit)
+    override suspend fun assignCustomerToRider(customer: CustomerProfileDoc, rider: RiderProfileDoc) = Result.success(Unit)
+    override suspend fun createRiderAccount(
       fullName: String,
-      permissions: Map<String, Boolean>,
-    ): Result<Unit> {
-      createCalls += 1
-      return Result.success(Unit)
-    }
-
-    override suspend fun updateAdminStatus(uid: String, newStatus: String): Result<Unit> {
-      statusUpdates += 1
-      return Result.success(Unit)
-    }
-
-    override suspend fun updateAdminPermissions(uid: String, permissions: Map<String, Boolean>) = Result.success(Unit)
-    override suspend fun sendPasswordReset(email: String) = Result.success(Unit)
+      email: String,
+      temporaryPassword: String,
+      phone: String?,
+      assignedArea: String,
+      existingRiderEmails: Set<String>,
+    ) = Result.success(com.example.models.CreatedRiderCredentialHandoff("r1", fullName, email, temporaryPassword))
+    override suspend fun updateRiderProfile(uid: String, fullName: String, phone: String?, assignedArea: String) = Result.success(Unit)
+    override suspend fun updateRiderStatus(uid: String, newStatus: String) = Result.success(Unit)
+    override suspend fun recordRiderLoadedStock(riderId: String, loadedFullBottles: Long, fullReturned: Long?) = Result.success(Unit)
+    override suspend fun sendRiderPasswordReset(email: String) = Result.success(Unit)
+    override suspend fun assignOrderToRider(order: OrderDoc, rider: RiderProfileDoc) = Result.success(Unit)
+    override suspend fun updateOrderStatus(orderId: String, status: String, notes: String?) = Result.success(Unit)
+    override suspend fun recordDailyPlantStock(recordDate: String, filledBottles: Long, emptyBottles: Long, damagedBottles: Long) = Result.success(Unit)
+    override suspend fun resolveComplaint(complaintId: String, newStatus: String, resolutionNote: String) = Result.success(Unit)
+    override suspend fun assignUrgentRequestToRider(request: UrgentRequestDoc, rider: RiderProfileDoc) = Result.success(Unit)
+    override suspend fun updateUrgentRequestStatus(requestId: String, status: String) = Result.success(Unit)
   }
 
   @Test
@@ -103,6 +128,14 @@ class AquaFlowAdminAuthTest {
     assertEquals(AccountRole.RIDER, AccountRole.fromWire("rider"))
     assertEquals(AccountRole.CUSTOMER, AccountRole.fromWire("customer"))
     assertEquals(AccountRole.CUSTOMER, AccountRole.fromWire("unknown_role"))
+  }
+
+  @Test
+  fun themeColors_matchHighContrastSpecification() {
+    assertEquals(Color(0xFF172B4D), AquaPrimaryText)
+    assertEquals(Color(0xFF475569), AquaSecondaryText)
+    assertEquals(Color(0xFF1677D2), AquaPrimaryBlue)
+    assertEquals(Color(0xFFC4D8EE), AquaBorderMedium)
   }
 
   @Test
@@ -134,29 +167,22 @@ class AquaFlowAdminAuthTest {
   }
 
   @Test
-  fun primaryOwner_seesAdminsTabAndCanOpenCreateAdminDialog() {
-    val sampleAdmin = AdminProfileDoc(
-      uid = "adm_1",
-      fullName = "Bilal Supervisor",
-      email = "bilal@aquaflow.pk",
-      role = "admin",
-      accountStatus = "active",
-      permissions = mapOf("customers" to true, "orders" to true, "payments" to false),
-    )
+  fun singlePrimaryOwner_seesAllRequiredTabsIncludingDeliveries_andNoMultiAdminTab() {
+    assertEquals(14, OwnerConsoleTab.entries.size)
+    assertTrue(OwnerConsoleTab.entries.contains(OwnerConsoleTab.DELIVERIES))
 
     composeTestRule.setContent {
       AquaFlowTheme {
         OwnerPaymentsConsoleContent(
           ownerName = "Plant Owner",
           isPrimaryOwner = true,
-          selectedTab = OwnerConsoleTab.ADMINS,
+          selectedTab = OwnerConsoleTab.DASHBOARD,
           actionState = OwnerActionState(),
           customers = emptyList(),
           submissions = emptyList(),
           cashCollections = emptyList(),
           monthlyBills = emptyList(),
           handovers = emptyList(),
-          admins = listOf(sampleAdmin),
           onSelectTab = {},
           onDismissBanner = {},
           onVerifySubmission = { _, _ -> },
@@ -169,41 +195,31 @@ class AquaFlowAdminAuthTest {
       }
     }
 
-    composeTestRule.onNodeWithTag("owner_tabs_row").performScrollToNode(hasTestTag("owner_tab_admins"))
-    composeTestRule.onNodeWithTag("owner_tab_admins").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("create_admin_button").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_card_adm_1").assertIsDisplayed()
-
-    // Open create admin dialog
-    composeTestRule.onNodeWithTag("create_admin_button").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("create_admin_name_input").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("create_admin_email_input").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("create_admin_password_input").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_tabs_row").performScrollToNode(hasTestTag("owner_tab_deliveries"))
+    composeTestRule.onNodeWithTag("owner_tab_deliveries").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("owner_tab_admins").fetchSemanticsNodes().size)
   }
 
   @Test
-  fun subordinateAdmin_onlySeesPermittedTabsAndCannotManageAdmins() {
+  fun ownerConsole_showsLoadingState_andErrorStateWithRetryButton() {
+    var retried = false
+    var loadState: OwnerDataLoadState = OwnerDataLoadState.Loading
+
     composeTestRule.setContent {
       AquaFlowTheme {
         OwnerPaymentsConsoleContent(
-          ownerName = "Subordinate Admin",
-          isPrimaryOwner = false,
-          adminPermissions = mapOf(
-            "customers" to true,
-            "payments" to false,
-            "riders" to false,
-            "reports" to false,
-          ),
-          selectedTab = OwnerConsoleTab.RATES,
+          ownerName = "Plant Owner",
+          isPrimaryOwner = true,
+          dataLoadState = loadState,
+          selectedTab = OwnerConsoleTab.DASHBOARD,
           actionState = OwnerActionState(),
           customers = emptyList(),
           submissions = emptyList(),
           cashCollections = emptyList(),
           monthlyBills = emptyList(),
           handovers = emptyList(),
-          admins = emptyList(),
           onSelectTab = {},
+          onRetryDataLoad = { retried = true },
           onDismissBanner = {},
           onVerifySubmission = { _, _ -> },
           onRejectSubmission = { _, _ -> },
@@ -215,12 +231,99 @@ class AquaFlowAdminAuthTest {
       }
     }
 
-    // Permitted tab for "customers"
-    composeTestRule.onNodeWithTag("owner_tab_rates").assertIsDisplayed()
-    // Restricted tabs must not appear
-    assertEquals(0, composeTestRule.onAllNodesWithTag("owner_tab_approvals").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("owner_tab_admins").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("owner_tab_handover").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("owner_data_loading_view").assertIsDisplayed()
+    assertFalse(retried)
+  }
+
+  @Test
+  fun ownerConsole_errorBanner_displaysMessageAndTriggersRetry() {
+    var retried = false
+
+    composeTestRule.setContent {
+      AquaFlowTheme {
+        OwnerPaymentsConsoleContent(
+          ownerName = "Plant Owner",
+          isPrimaryOwner = true,
+          dataLoadState = OwnerDataLoadState.Error(
+            message = "Access denied while loading Orders. Confirm Owner authorization in Firebase.",
+            failedSources = setOf("orders"),
+          ),
+          selectedTab = OwnerConsoleTab.DASHBOARD,
+          actionState = OwnerActionState(),
+          customers = emptyList(),
+          submissions = emptyList(),
+          cashCollections = emptyList(),
+          monthlyBills = emptyList(),
+          handovers = emptyList(),
+          onSelectTab = {},
+          onRetryDataLoad = { retried = true },
+          onDismissBanner = {},
+          onVerifySubmission = { _, _ -> },
+          onRejectSubmission = { _, _ -> },
+          onUpdateRate = { _, _ -> },
+          onGenerateBill = { _, _, _ -> },
+          onSubmitHandover = { _, _, _, _ -> },
+          onSignOut = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("owner_data_error_banner").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_data_retry_button").performClick()
+    assertTrue(retried)
+  }
+
+  @Test
+  fun ownerDeliveriesTab_filtersCompletedPendingPartialFailed_andShowsEmptyState() {
+    val riders = listOf(RiderProfileDoc(uid = "r1", fullName = "Tariq Rider"))
+    val deliveries = listOf(
+      DeliveryDoc(id = "d_done", customerId = "c1", customerDisplayName = "Ali House", riderId = "r1", status = "delivered", bottlesDelivered = 2),
+      DeliveryDoc(id = "d_pend", customerId = "c2", customerDisplayName = "Sara Villa", riderId = "r1", status = "scheduled", bottlesDelivered = 0),
+      DeliveryDoc(id = "d_part", customerId = "c3", customerDisplayName = "Usman Flat", riderId = "r1", status = "partially_delivered", bottlesDelivered = 1, requestedQuantity = 3),
+      DeliveryDoc(id = "d_fail", customerId = "c4", customerDisplayName = "Nida Home", riderId = "r1", status = "missed", failedReason = "Door locked"),
+    )
+
+    composeTestRule.setContent {
+      AquaFlowTheme {
+        OwnerDeliveriesTabContent(
+          deliveries = deliveries,
+          riders = riders,
+          horizontalPadding = 16.dp,
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("owner_delivery_filter_completed").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("owner_delivery_card_d_done").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("owner_delivery_card_d_fail").fetchSemanticsNodes().size)
+
+    composeTestRule.onNodeWithTag("owner_delivery_filter_pending").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("owner_delivery_card_d_pend").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("owner_delivery_filter_partial").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("owner_delivery_card_d_part").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("owner_delivery_filter_failed").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("owner_delivery_card_d_fail").assertIsDisplayed()
+  }
+
+  @Test
+  fun ownerDeliveriesTab_emptyListShowsHonestEmptyView() {
+    composeTestRule.setContent {
+      AquaFlowTheme {
+        OwnerDeliveriesTabContent(
+          deliveries = emptyList(),
+          riders = emptyList(),
+          horizontalPadding = 16.dp,
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("No Deliveries Found").assertIsDisplayed()
   }
 
   @Test
@@ -254,39 +357,40 @@ class AquaFlowAdminAuthTest {
   }
 
   @Test
-  fun ownerPaymentsViewModel_enforcesPrimaryOwnerAndPermissionGuards() {
-    val fakePayments = FakeOwnerPaymentsRepository()
-    val fakeAdminRepo = FakeAdminManagementRepository()
-
-    val subordinateVm = OwnerPaymentsViewModel(
-      repository = fakePayments,
-      adminRepository = fakeAdminRepo,
-      currentUid = "sub_1",
-      isPrimaryOwner = false,
-    )
-
-    // Subordinate admin cannot create admins or verify payments without permission
-    subordinateVm.createAdmin("x@test.com", "secret123", "Test", mapOf("payments" to true))
-    assertTrue(subordinateVm.actionState.value.isError)
-    assertEquals(0, fakeAdminRepo.createCalls)
-
-    subordinateVm.updateAdminStatus("sub_2", "inactive")
-    assertTrue(subordinateVm.actionState.value.isError)
-    assertEquals(0, fakeAdminRepo.statusUpdates)
-
-    subordinateVm.updateBottleRate("cust_1", 150.0)
-    assertTrue(subordinateVm.actionState.value.isError)
-
-    // Primary owner can create admins
-    val ownerVm = OwnerPaymentsViewModel(
-      repository = fakePayments,
-      adminRepository = fakeAdminRepo,
-      currentUid = "owner_1",
+  fun ownerViewModels_transitionLoadingReadyErrorAndRetryCleanly() {
+    val paymentsVm = OwnerPaymentsViewModel(
+      repository = FakeOwnerPaymentsRepository(),
+      currentUid = "hehm15loIYfBhil4tOHVp8fCj4R2",
       isPrimaryOwner = true,
     )
-    ownerVm.createAdmin("newadmin@aquaflow.pk", "secret123", "New Admin", mapOf("customers" to true))
-    assertFalse(ownerVm.actionState.value.isError)
-    assertEquals(1, fakeAdminRepo.createCalls)
+    assertEquals(OwnerDataLoadState.Loading, paymentsVm.dataLoadState.value)
+
+    paymentsVm.reportStreamLoaded("customers")
+    assertEquals(OwnerDataLoadState.Ready, paymentsVm.dataLoadState.value)
+
+    paymentsVm.reportStreamError(
+      "orders",
+      FirebaseFirestoreException("Denied", FirebaseFirestoreException.Code.PERMISSION_DENIED),
+    )
+    assertTrue(paymentsVm.dataLoadState.value is OwnerDataLoadState.Error)
+    val err = paymentsVm.dataLoadState.value as OwnerDataLoadState.Error
+    assertTrue(err.message.contains("Access denied"))
+    assertTrue(err.failedSources.contains("orders"))
+
+    paymentsVm.retryDataLoad()
+    assertEquals(OwnerDataLoadState.Loading, paymentsVm.dataLoadState.value)
+
+    val opsVm = OwnerOperationsViewModel(repository = FakeOwnerOperationsRepository())
+    assertEquals(OwnerDataLoadState.Loading, opsVm.dataLoadState.value)
+    opsVm.reportStreamError(
+      "riders",
+      FirebaseFirestoreException("Offline", FirebaseFirestoreException.Code.UNAVAILABLE),
+    )
+    assertTrue(opsVm.dataLoadState.value is OwnerDataLoadState.Error)
+    opsVm.retryDataLoad()
+    assertEquals(OwnerDataLoadState.Loading, opsVm.dataLoadState.value)
+    opsVm.reportStreamLoaded("riders")
+    assertEquals(OwnerDataLoadState.Ready, opsVm.dataLoadState.value)
   }
 
   @Test

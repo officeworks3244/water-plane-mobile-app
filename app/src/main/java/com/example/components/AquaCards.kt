@@ -132,7 +132,7 @@ fun AquaFeatureChip(
     modifier = modifier,
     shape = CircleShape,
     color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -289,25 +289,25 @@ fun AquaNoticeBanner(
     AuthNoticeKind.INFO -> Quad(
       MaterialTheme.colorScheme.secondaryContainer,
       MaterialTheme.colorScheme.onSecondaryContainer,
-      MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f),
+      MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
       Icons.Rounded.Info,
     )
     AuthNoticeKind.PENDING_INTEGRATION -> Quad(
       extended.warningContainer,
       extended.onWarningContainer,
-      extended.warning.copy(alpha = 0.28f),
+      extended.warning.copy(alpha = 0.55f),
       Icons.Rounded.Schedule,
     )
     AuthNoticeKind.WARNING, AuthNoticeKind.ERROR -> Quad(
       MaterialTheme.colorScheme.errorContainer,
       MaterialTheme.colorScheme.onErrorContainer,
-      MaterialTheme.colorScheme.error.copy(alpha = 0.25f),
+      MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
       Icons.Rounded.WarningAmber,
     )
     AuthNoticeKind.SUCCESS -> Quad(
       extended.successContainer,
       extended.onSuccessContainer,
-      extended.success.copy(alpha = 0.28f),
+      extended.success.copy(alpha = 0.50f),
       Icons.Rounded.Info,
     )
   }
@@ -343,7 +343,7 @@ fun AquaNoticeBanner(
         Text(
           text = message,
           style = MaterialTheme.typography.bodySmall,
-          color = contentColor.copy(alpha = 0.9f),
+          color = contentColor,
         )
       }
       if (onDismiss != null) {

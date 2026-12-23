@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +59,7 @@ import com.example.models.UserDocument
 import com.example.models.formatTimeMillis
 import com.example.ui.theme.AquaFlowThemeTokens
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RiderDutyProfileTab(
   userDoc: UserDocument,
@@ -73,6 +76,9 @@ fun RiderDutyProfileTab(
   onSignOut: () -> Unit,
   modifier: Modifier = Modifier,
   sessionLoadedBottles: Long = 0L,
+  onRetryLocationPermission: () -> Unit = {},
+  onOpenLocationSettings: () -> Unit = {},
+  onOpenAppSettings: () -> Unit = {},
 ) {
   val extended = AquaFlowThemeTokens.extended
   val riderProfile = (riderProfileState as? UiState.Success)?.data
@@ -246,45 +252,118 @@ fun RiderDutyProfileTab(
         }
       }
 
-      // Foreground-only Location Tracking Card (honest state, no fake GPS)
+      // Foreground-only Location Tracking Card (real GPS state, no fake coordinates)
       Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("rider_location_status_card"),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, extended.subtleBorder),
       ) {
-        Row(
+        Column(
           modifier = Modifier.padding(16.dp),
-          verticalAlignment = Alignment.Top,
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Icon(
-            imageVector = Icons.Outlined.LocationOn,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-              .padding(top = 2.dp)
-              .size(22.dp),
-          )
-          Spacer(modifier = Modifier.width(12.dp))
-          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-              text = "Duty Location",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-              color = MaterialTheme.colorScheme.onSurface,
+          Row(
+            verticalAlignment = Alignment.Top,
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.LocationOn,
+              contentDescription = null,
+              tint = when (locationState) {
+                is RiderLocationState.Active -> extended.success
+                is RiderLocationState.PermissionDenied, is RiderLocationState.Error -> MaterialTheme.colorScheme.error
+                is RiderLocationState.GpsDisabled -> extended.warning
+                else -> MaterialTheme.colorScheme.primary
+              },
+              modifier = Modifier
+                .padding(top = 2.dp)
+                .size(22.dp),
             )
-            val description = when (locationState) {
-              is RiderLocationState.Stopped ->
-                "Location updates are only active while you are on duty."
-              is RiderLocationState.AwaitingPermissionOrSetup ->
-                locationState.reason
-              is RiderLocationState.Active ->
-                "Active (${String.format("%.4f", locationState.latitude)}, ${String.format("%.4f", locationState.longitude)})"
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Duty GPS Location",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              val description = when (locationState) {
+                is RiderLocationState.Stopped ->
+                  "Location updates are only active while you are on duty."
+                is RiderLocationState.AwaitingPermissionOrSetup ->
+                  locationState.reason
+                is RiderLocationState.PermissionDenied ->
+                  locationState.reason
+                is RiderLocationState.GpsDisabled ->
+                  locationState.reason
+                is RiderLocationState.Error ->
+                  locationState.reason
+                is RiderLocationState.Active -> buildString {
+                  append("Active: ${"%.5f".format(locationState.latitude)}, ${"%.5f".format(locationState.longitude)}")
+                  locationState.accuracyMeters?.let { append(" • Accuracy ±${"%.0f".format(it)} m") }
+                  locationState.speedMps?.takeIf { it > 0.2f }?.let {
+                    val kmh = it * 3.6f
+                    append(" • Speed ${"%.1f".format(kmh)} km/h")
+                  }
+                  append("\nUpdated: ${formatTimeMillis(locationState.updatedAtMillis)}")
+                  if (locationState.syncPending) {
+                    append("\nOffline: waiting to sync with server")
+                  }
+                }
+              }
+              Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = when (locationState) {
+                  is RiderLocationState.PermissionDenied, is RiderLocationState.Error -> MaterialTheme.colorScheme.error
+                  else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+              )
             }
-            Text(
-              text = description,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+          }
+
+          if (isOnDuty && (locationState is RiderLocationState.PermissionDenied || locationState is RiderLocationState.GpsDisabled || locationState is RiderLocationState.Error)) {
+            FlowRow(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              when (locationState) {
+                is RiderLocationState.PermissionDenied -> {
+                  AquaSecondaryButton(
+                    text = "Grant Permission",
+                    onClick = onRetryLocationPermission,
+                    testTag = "rider_grant_location_button",
+                  )
+                  AquaSecondaryButton(
+                    text = "App Settings",
+                    onClick = onOpenAppSettings,
+                    testTag = "rider_open_app_settings_button",
+                  )
+                }
+                is RiderLocationState.GpsDisabled -> {
+                  AquaSecondaryButton(
+                    text = "Turn On GPS",
+                    onClick = onOpenLocationSettings,
+                    testTag = "rider_open_gps_settings_button",
+                  )
+                  AquaSecondaryButton(
+                    text = "Retry GPS",
+                    onClick = onRetryLocationPermission,
+                    testTag = "rider_retry_gps_button",
+                  )
+                }
+                is RiderLocationState.Error -> {
+                  AquaSecondaryButton(
+                    text = "Retry GPS",
+                    onClick = onRetryLocationPermission,
+                    testTag = "rider_retry_gps_button",
+                  )
+                }
+                else -> Unit
+              }
+            }
           }
         }
       }
