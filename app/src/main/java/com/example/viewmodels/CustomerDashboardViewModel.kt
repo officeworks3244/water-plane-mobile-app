@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.firebase.FirebaseProvider
 import com.example.models.BottleBalanceDoc
+import com.example.models.BottleExchangeTransactionDoc
 import com.example.models.ComplaintDoc
 import com.example.models.CustomerTab
 import com.example.models.DeliveryDoc
@@ -106,6 +107,18 @@ class CustomerDashboardViewModel(
       .catch { e ->
         if (e is CancellationException) throw e
         emit(UiState.Error(message = e.localizedMessage ?: "Unable to load complaints."))
+      }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+  val bottleExchangeState: StateFlow<UiState<List<BottleExchangeTransactionDoc>>> =
+    repository.observeBottleExchangeTransactions(uid)
+      .map<List<BottleExchangeTransactionDoc>, UiState<List<BottleExchangeTransactionDoc>>> { list ->
+        val sorted = list.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+        if (sorted.isEmpty()) UiState.Empty else UiState.Success(sorted)
+      }
+      .catch { e ->
+        if (e is CancellationException) throw e
+        emit(UiState.Error(message = e.localizedMessage ?: "Unable to load bottle exchange history."))
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
