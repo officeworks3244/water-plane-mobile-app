@@ -31,8 +31,8 @@ import com.example.ui.theme.AquaFlowThemeTokens
 fun ConsoleSectionHeader(
   title: String,
   count: Int,
-  actionLabel: String,
-  onActionClick: () -> Unit,
+  actionLabel: String? = null,
+  onActionClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
   actionTestTag: String? = null,
 ) {
@@ -72,26 +72,28 @@ fun ConsoleSectionHeader(
           softWrap = false,
         )
       }
-      Button(
-        onClick = onActionClick,
-        modifier = Modifier
-          .wrapContentWidth()
-          .heightIn(min = 48.dp)
-          .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier),
-        shape = MaterialTheme.shapes.medium,
-        colors = ButtonDefaults.buttonColors(
-          containerColor = MaterialTheme.colorScheme.primary,
-          contentColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-      ) {
-        Text(
-          text = actionLabel,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis,
-          style = MaterialTheme.typography.labelLarge,
-        )
+      if (actionLabel != null && onActionClick != null) {
+        Button(
+          onClick = onActionClick,
+          modifier = Modifier
+            .wrapContentWidth()
+            .heightIn(min = 48.dp)
+            .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier),
+          shape = MaterialTheme.shapes.medium,
+          colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+          ),
+          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+          Text(
+            text = actionLabel,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelLarge,
+          )
+        }
       }
     }
   }
