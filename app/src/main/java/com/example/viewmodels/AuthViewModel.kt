@@ -241,10 +241,11 @@ class AuthViewModel(
       val adminResult = adminManagementRepository.ensurePrimaryOwnerRecord(user)
       if (adminResult.isFailure) {
         val error = adminResult.exceptionOrNull() ?: IllegalStateException("Admin authorization check failed.")
-        authRepository.signOut(null)
+        // A temporary Firestore/network failure must not revoke the persisted Firebase session.
+        // Keep the app in its resolving state; Firebase Auth will retain and refresh its token.
         _uiState.update {
           it.copy(
-            sessionState = AuthSessionState.SignedOut,
+            sessionState = AuthSessionState.Loading,
             isAuthenticating = false,
             errorMessage = formatFirestoreAuthError(error),
           )
