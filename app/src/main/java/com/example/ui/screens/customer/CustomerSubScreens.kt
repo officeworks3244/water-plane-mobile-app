@@ -61,6 +61,7 @@ import com.example.models.ActivityType
 import com.example.models.AuthNoticeKind
 import com.example.models.CustomerDashboardSnapshot
 import com.example.models.ComplaintDoc
+import com.example.models.BottleExchangeTransactionDoc
 import com.example.models.HistoryFilter
 import com.example.ui.theme.AquaFlowThemeTokens
 
@@ -219,6 +220,7 @@ fun CustomerHistoryScreen(
   isLoading: Boolean = false,
   errorMessage: String? = null,
   complaints: List<ComplaintDoc> = emptyList(),
+  bottleExchanges: List<BottleExchangeTransactionDoc> = emptyList(),
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
@@ -405,6 +407,58 @@ fun CustomerHistoryScreen(
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+          }
+        }
+      }
+    }
+
+    item {
+      SubScreenHeader(
+        title = "Bottle Exchange History",
+        subtitle = "Full bottles delivered, empty bottles returned, and extra bottles issued.",
+      )
+    }
+    if (bottleExchanges.isEmpty()) {
+      item {
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = MaterialTheme.shapes.large,
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, extended.subtleBorder),
+        ) {
+          Text(
+            text = "No bottle exchange records yet.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(18.dp),
+          )
+        }
+      }
+    } else {
+      items(bottleExchanges, key = { "bottle_tx_${it.id}" }) { tx ->
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = MaterialTheme.shapes.large,
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, extended.subtleBorder),
+        ) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+              text = tx.txType.replace('_', ' ').replaceFirstChar { it.uppercase() },
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            DetailLine("Full bottles delivered", tx.fullDelivered.toString())
+            DetailLine("Empty bottles returned", tx.emptiesReturned.toString())
+            DetailLine("Extra full bottles issued", tx.extraFullIssued.toString())
+            Text(
+              text = tx.createdAt?.toDate()?.toString()?.take(16) ?: "Date pending",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!tx.note.isNullOrBlank()) {
+              Text(tx.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
           }
         }
       }
