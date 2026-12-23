@@ -60,6 +60,7 @@ import com.example.localization.paymentPlanLabel
 import com.example.models.ActivityType
 import com.example.models.AuthNoticeKind
 import com.example.models.CustomerDashboardSnapshot
+import com.example.models.ComplaintDoc
 import com.example.models.HistoryFilter
 import com.example.ui.theme.AquaFlowThemeTokens
 
@@ -217,6 +218,7 @@ fun CustomerHistoryScreen(
   modifier: Modifier = Modifier,
   isLoading: Boolean = false,
   errorMessage: String? = null,
+  complaints: List<ComplaintDoc> = emptyList(),
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
@@ -327,6 +329,84 @@ fun CustomerHistoryScreen(
     } else {
       items(filtered, key = { it.id }) { activity ->
         RecentActivityItem(activity = activity, onClick = {})
+      }
+    }
+
+    item {
+      SubScreenHeader(
+        title = "My Complaints",
+        subtitle = "Track the status and resolution of your submitted complaints.",
+      )
+    }
+    if (complaints.isEmpty()) {
+      item {
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = MaterialTheme.shapes.large,
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, extended.subtleBorder),
+        ) {
+          Text(
+            text = "You have not submitted any complaints yet.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(18.dp),
+          )
+        }
+      }
+    } else {
+      items(complaints, key = { "complaint_${it.id}" }) { complaint ->
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = MaterialTheme.shapes.large,
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, extended.subtleBorder),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = complaint.category,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+              )
+              Text(
+                text = complaint.status.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = when (complaint.status.lowercase()) {
+                  "resolved", "closed" -> extended.success
+                  "in_review" -> MaterialTheme.colorScheme.primary
+                  else -> MaterialTheme.colorScheme.error
+                },
+              )
+            }
+            Text(
+              text = complaint.message,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!complaint.resolutionNote.isNullOrBlank()) {
+              HorizontalDivider(color = extended.subtleBorder)
+              Text(
+                text = "Owner response: ${complaint.resolutionNote}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+            Text(
+              text = "Submitted: ${complaint.createdAt?.toDate()?.toString()?.take(16) ?: "Pending timestamp"}",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
       }
     }
   }
