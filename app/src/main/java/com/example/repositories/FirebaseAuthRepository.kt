@@ -127,6 +127,11 @@ class FirebaseAuthRepository(
     return GoogleSignInOutcome.Error("Unsupported credential type returned.")
   }
 
+  suspend fun createCustomerWithEmailAndPassword(email: String, password: String): FirebaseUser {
+    val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+    return result.user ?: throw IllegalStateException("Account creation succeeded but user is null.")
+  }
+
   suspend fun signInWithEmailAndPassword(email: String, password: String): FirebaseUser {
     val result = auth.signInWithEmailAndPassword(email.trim(), password).await()
     return result.user ?: throw IllegalStateException("Sign-in succeeded but user is null.")
