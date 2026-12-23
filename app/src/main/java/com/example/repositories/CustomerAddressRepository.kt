@@ -75,7 +75,8 @@ class FirestoreCustomerAddressRepository(
       batch.update(doc.reference, "isDefault", false, "updatedAt", FieldValue.serverTimestamp())
     }
     val ref = collection.document(address.id)
-    batch.set(ref, mapOf(
+    val existingAddress = existing.documents.firstOrNull { it.id == address.id }
+    val addressFields = mapOf(
       "uid" to uid,
       "label" to address.label.take(40),
       "streetHouseNumber" to address.streetHouseNumber.trim().take(100),
@@ -83,9 +84,13 @@ class FirestoreCustomerAddressRepository(
       "area" to address.area.trim().take(80),
       "landmark" to address.landmark.trim().take(100),
       "isDefault" to true,
-      "createdAt" to FieldValue.serverTimestamp(),
       "updatedAt" to FieldValue.serverTimestamp(),
-    ))
+    )
+    if (existingAddress == null) {
+      batch.set(ref, addressFields + ("createdAt" to FieldValue.serverTimestamp()))
+    } else {
+      batch.update(ref, addressFields)
+    }
     batch.commit().await()
   }
 
