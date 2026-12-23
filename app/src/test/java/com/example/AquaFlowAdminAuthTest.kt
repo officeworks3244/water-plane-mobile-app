@@ -1,5 +1,8 @@
 package com.example
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -38,6 +41,7 @@ import com.example.models.UserRole
 import com.example.repositories.OwnerOperationsRepository
 import com.example.repositories.OwnerPaymentsRepository
 import com.example.ui.screens.auth.OwnerLoginScreen
+import com.example.ui.screens.owner.ConsoleSectionHeader
 import com.example.ui.screens.owner.OwnerDeliveriesTabContent
 import com.example.ui.screens.owner.OwnerPaymentsConsoleContent
 import com.example.ui.theme.AquaBorderMedium
@@ -391,6 +395,34 @@ class AquaFlowAdminAuthTest {
     assertEquals(OwnerDataLoadState.Loading, opsVm.dataLoadState.value)
     opsVm.reportStreamLoaded("riders")
     assertEquals(OwnerDataLoadState.Ready, opsVm.dataLoadState.value)
+  }
+
+  @Test
+  fun ownerSectionHeaders_keepTitleCountAndActionVisibleOnNarrowScreens() {
+    composeTestRule.setContent {
+      AquaFlowTheme {
+        Column(modifier = Modifier.width(240.dp)) {
+          ConsoleSectionHeader(
+            title = "Customers",
+            count = 0,
+            actionLabel = "Add",
+            onActionClick = {},
+          )
+          ConsoleSectionHeader(
+            title = "Riders",
+            count = 0,
+            actionLabel = "Add Rider",
+            onActionClick = {},
+          )
+        }
+      }
+    }
+
+    composeTestRule.onNodeWithText("Customers").assertIsDisplayed()
+    composeTestRule.onNodeWithText("(0)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Riders").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Add").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Add Rider").assertIsDisplayed()
   }
 
   @Test
