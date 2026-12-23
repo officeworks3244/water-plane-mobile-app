@@ -216,7 +216,7 @@ fun SectionHeaderRow(
   ) {
     Text(
       text = title,
-      style = MaterialTheme.typography.titleLarge,
+      style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
       color = MaterialTheme.colorScheme.onBackground,
       modifier = Modifier.weight(1f),
     )
@@ -226,7 +226,7 @@ fun SectionHeaderRow(
       ) {
         Text(
           text = actionLabel,
-          style = MaterialTheme.typography.labelMedium,
+          style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
           color = MaterialTheme.colorScheme.primary,
         )
       }
