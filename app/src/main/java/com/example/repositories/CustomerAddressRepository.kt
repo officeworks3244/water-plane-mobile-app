@@ -74,7 +74,7 @@ class FirestoreCustomerAddressRepository(
     val collection = addresses(uid)
     val batch = db.batch()
     val existing = collection.get().await()
-    existing.documents.forEach { doc ->
+    existing.documents.filter { it.id != address.id }.forEach { doc ->
       batch.update(doc.reference, "isDefault", false, "updatedAt", FieldValue.serverTimestamp())
     }
     val ref = collection.document(address.id)
