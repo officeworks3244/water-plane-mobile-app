@@ -373,6 +373,7 @@ private fun CustomerRegistrationPreview() {
       onBack = {},
       onNavigateToLogin = {},
       onValidatedGoogleSignIn = {},
+      onValidatedEmailPassword = { _, _ -> },
     )
   }
 }
