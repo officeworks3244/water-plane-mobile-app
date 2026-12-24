@@ -553,9 +553,11 @@ service cloud.firestore {
           && incoming().addressLine is string && incoming().addressLine.size() <= 160
           && incoming().area is string && incoming().area.size() >= 1 && incoming().area.size() <= 80
           && incoming().landmark is string && incoming().landmark.size() <= 100
+          && isOptionalNumber(incoming(), 'latitude', -90, 90)
+          && isOptionalNumber(incoming(), 'longitude', -180, 180)
           && incoming().isDefault is bool
           && isValidTimestamp(incoming().updatedAt)
-          && incoming().keys().hasOnly(['uid', 'label', 'streetHouseNumber', 'addressLine', 'area', 'landmark', 'isDefault', 'createdAt', 'updatedAt']);
+          && incoming().keys().hasOnly(['uid', 'label', 'streetHouseNumber', 'addressLine', 'area', 'landmark', 'latitude', 'longitude', 'isDefault', 'createdAt', 'updatedAt']);
         allow delete: if isSignedIn() && request.auth.uid == uid && isValidId(addressId);
       }
 
