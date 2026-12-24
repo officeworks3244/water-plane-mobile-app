@@ -187,6 +187,8 @@ service cloud.firestore {
         && isOptionalString(data, 'deliveryAddress', 240)
         && isOptionalString(data, 'deliveryArea', 80)
         && isOptionalString(data, 'deliveryLandmark', 100)
+        && isOptionalNumber(data, 'deliveryLatitude', -90, 90)
+        && isOptionalNumber(data, 'deliveryLongitude', -180, 180)
         && isOptionalString(data, 'deliveryDate', 20)
         && isOptionalString(data, 'previousDeliveryNote', 240)
         && isOptionalString(data, 'deliveryNote', 240)
