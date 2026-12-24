@@ -226,6 +226,7 @@ fun RiderDeliveryDetailsScreen(
                 latitude = item.latitude,
                 longitude = item.longitude,
                 onLocationPicked = { _, _ -> },
+                isInteractive = false,
                 modifier = Modifier.testTag("rider_customer_location_map"),
               )
             }
