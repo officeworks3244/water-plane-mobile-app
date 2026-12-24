@@ -6,6 +6,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +22,8 @@ fun OpenStreetMapPicker(
   onLocationPicked: (Double, Double) -> Unit,
   isInteractive: Boolean = true,
   modifier: Modifier = Modifier,
-) {
+ ) {
+  val latestOnLocationPicked = rememberUpdatedState(onLocationPicked)
   AndroidView(
     modifier = modifier.fillMaxWidth().height(260.dp),
     factory = { context ->
@@ -37,7 +39,7 @@ fun OpenStreetMapPicker(
           @JavascriptInterface
           fun picked(lat: Double, lng: Double) {
             if (lat.isFinite() && lng.isFinite() && lat in -90.0..90.0 && lng in -180.0..180.0) {
-              hostView.post { onLocationPicked(lat, lng) }
+              hostView.post { latestOnLocationPicked.value(lat, lng) }
             }
           }
         }, "AquaFlowMap")
