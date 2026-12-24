@@ -2,8 +2,10 @@ package com.example.models
 
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -106,8 +108,54 @@ fun formatPkr(amount: Double): String {
   return if (safe < -0.005) "-PKR $formatted" else "PKR $formatted"
 }
 
+data class MonthlyBillingTotals(
+  val billingMonth: String,
+  val billCount: Int = 0,
+  val paidCount: Int = 0,
+  val unpaidCount: Int = 0,
+  val totalBottles: Long = 0L,
+  val totalCharges: Double = 0.0,
+  val totalFinalPayable: Double = 0.0,
+  val totalCollected: Double = 0.0,
+  val totalRemaining: Double = 0.0,
+)
+
+data class MonthlyBillingBatchResult(
+  val billingMonth: String,
+  val generatedCount: Int = 0,
+  val skippedDuplicateCount: Int = 0,
+  val skippedNoRateCount: Int = 0,
+  val skippedNoDeliveriesCount: Int = 0,
+  val failedCount: Int = 0,
+)
+
 fun currentYearMonth(millis: Long = System.currentTimeMillis()): String =
-  SimpleDateFormat("yyyy-MM", Locale.US).format(Date(millis))
+  SimpleDateFormat("yyyy-MM", Locale.US).apply {
+    timeZone = TimeZone.getTimeZone("Asia/Karachi")
+  }.format(Date(millis))
+
+fun previousYearMonthKarachi(millis: Long = System.currentTimeMillis()): String {
+  val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi")).apply {
+    timeInMillis = millis
+    set(Calendar.DAY_OF_MONTH, 1)
+    add(Calendar.MONTH, -1)
+  }
+  return SimpleDateFormat("yyyy-MM", Locale.US).apply {
+    timeZone = TimeZone.getTimeZone("Asia/Karachi")
+  }.format(cal.time)
+}
+
+fun defaultBillDueDate(billingMonth: String): String {
+  val clean = billingMonth.trim()
+  if (!clean.matches(Regex("^\\d{4}-\\d{2}$"))) return ""
+  var year = clean.substring(0, 4).toInt()
+  var month = clean.substring(5, 7).toInt() + 1
+  if (month > 12) {
+    year += 1
+    month = 1
+  }
+  return "%04d-%02d-10".format(Locale.US, year, month)
+}
 
 fun generatePaymentReference(
   prefix: String,
@@ -191,6 +239,10 @@ object PaymentCalculator {
     verifiedPaymentsForMonth: Double = 0.0,
     availableAdvance: Double = 0.0,
     dueDate: String? = null,
+    customerName: String? = null,
+    previousOutstandingBalance: Double = 0.0,
+    adjustmentsAmount: Double = 0.0,
+    generationSource: String = "manual",
   ): MonthlyBillGenerationResult {
     val cleanMonth = billingMonth.trim()
     if (!cleanMonth.matches(Regex("^\\d{4}-\\d{2}$"))) {
@@ -218,13 +270,16 @@ object PaymentCalculator {
     }
 
     val totalBottles = monthDeliveries.sumOf { it.bottlesDelivered.coerceAtLeast(0L) }
-    if (totalBottles <= 0L) {
+    val safePrevBalance = roundMoney(previousOutstandingBalance.coerceAtLeast(0.0))
+    if (totalBottles <= 0L && safePrevBalance <= 0.005) {
       return MonthlyBillGenerationResult.NoCompletedDeliveries
     }
 
     val totalAmount = computeDeliveryAmount(totalBottles, customerRate)
-    val safePaid = verifiedPaymentsForMonth.coerceAtLeast(0.0)
-    val afterPaid = (totalAmount - safePaid).coerceAtLeast(0.0)
+    val safeAdjustments = roundMoney(adjustmentsAmount)
+    val finalPayable = roundMoney((totalAmount + safePrevBalance + safeAdjustments).coerceAtLeast(0.0))
+    val safePaid = roundMoney(verifiedPaymentsForMonth.coerceAtLeast(0.0))
+    val afterPaid = (finalPayable - safePaid).coerceAtLeast(0.0)
     val advanceApplied = minOf(availableAdvance.coerceAtLeast(0.0), afterPaid)
     val remaining = roundMoney((afterPaid - advanceApplied).coerceAtLeast(0.0))
     val newAdvance = roundMoney((availableAdvance.coerceAtLeast(0.0) - advanceApplied).coerceAtLeast(0.0))
@@ -234,18 +289,46 @@ object PaymentCalculator {
       bill = MonthlyBillDoc(
         id = billId,
         customerId = customerId,
+        customerName = customerName?.trim()?.ifBlank { null },
         billingMonth = cleanMonth,
         totalBottles = totalBottles,
         appliedRate = roundMoney(customerRate),
         totalAmount = totalAmount,
-        paidAmount = roundMoney(safePaid),
+        previousOutstandingBalance = safePrevBalance,
+        verifiedPaymentsAmount = safePaid,
+        paidAmount = safePaid,
+        adjustmentsAmount = safeAdjustments,
         advanceAdjusted = roundMoney(advanceApplied),
+        finalPayableAmount = finalPayable,
         remainingAmount = remaining,
         billReferenceId = billId,
-        dueDate = dueDate,
+        dueDate = dueDate ?: defaultBillDueDate(cleanMonth),
+        generationSource = generationSource,
         status = status,
       ),
       newAdvanceRemaining = newAdvance,
+    )
+  }
+
+  /**
+   * Computes accurate monthly billing totals strictly from persisted bills.
+   */
+  fun computeMonthlyTotals(
+    bills: List<MonthlyBillDoc>,
+    billingMonth: String? = null,
+  ): MonthlyBillingTotals {
+    val cleanMonth = billingMonth?.trim().orEmpty()
+    val filtered = if (cleanMonth.isBlank()) bills else bills.filter { it.billingMonth == cleanMonth }
+    return MonthlyBillingTotals(
+      billingMonth = cleanMonth.ifBlank { "All" },
+      billCount = filtered.size,
+      paidCount = filtered.count { it.status.equals("paid", ignoreCase = true) },
+      unpaidCount = filtered.count { !it.status.equals("paid", ignoreCase = true) },
+      totalBottles = filtered.sumOf { it.totalBottles.coerceAtLeast(0L) },
+      totalCharges = roundMoney(filtered.sumOf { it.totalAmount.coerceAtLeast(0.0) }),
+      totalFinalPayable = roundMoney(filtered.sumOf { it.effectiveFinalPayable }),
+      totalCollected = roundMoney(filtered.sumOf { it.paidAmount.coerceAtLeast(0.0) }),
+      totalRemaining = roundMoney(filtered.sumOf { it.remainingAmount.coerceAtLeast(0.0) }),
     )
   }
 

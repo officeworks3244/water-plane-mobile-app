@@ -257,18 +257,22 @@ service cloud.firestore {
         && isOptionalString(data, 'riderId', 128)
         && data.bottleQuantity is int && data.bottleQuantity >= 1 && data.bottleQuantity <= 100
         && isOptionalString(data, 'reason', 300)
-        && data.status in ['pending', 'accepted', 'fulfilled', 'rejected']
+        && data.status in ['pending', 'accepted', 'out_for_delivery', 'fulfilled', 'rejected', 'cancelled']
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
 
-    function isValidNotification(data) {
-      return data.userId is string && isValidId(data.userId)
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
-        && data.body is string && data.body.size() >= 1 && data.body.size() <= 500
-        && isOptionalString(data, 'category', 40)
-        && data.readFlag is bool
-        && isValidTimestamp(data.createdAt);
+    function isValidFcmToken(data, uid, tokenId) {
+      return data.uid is string && data.uid == uid
+        && data.deviceId is string && data.deviceId == tokenId
+        && data.token is string && data.token.size() >= 10 && data.token.size() <= 4096
+        && data.platform == 'android'
+        && data.appRole in ['customer', 'rider', 'owner', 'admin']
+        && data.active is bool
+        && isOptionalTimestamp(data, 'createdAt')
+        && isValidTimestamp(data.updatedAt)
+        && data.keys().hasAll(['uid', 'deviceId', 'token', 'platform', 'appRole', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'deviceId', 'token', 'platform', 'appRole', 'active', 'createdAt', 'updatedAt']);
     }
 
     function isValidBranch(data) {
@@ -292,15 +296,22 @@ service cloud.firestore {
 
     function isValidMonthlyBill(data) {
       return data.customerId is string && isValidId(data.customerId)
+        && isOptionalString(data, 'customerName', 120)
         && data.billingMonth is string && data.billingMonth.size() == 7
         && data.totalBottles is int && data.totalBottles >= 0
         && isOptionalNumber(data, 'appliedRate', 0, 10000)
         && (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 0
+        && isOptionalNumber(data, 'previousOutstandingBalance', 0, 10000000)
+        && isOptionalNumber(data, 'verifiedPaymentsAmount', 0, 10000000)
         && (data.paidAmount is int || data.paidAmount is float) && data.paidAmount >= 0
+        && isOptionalNumber(data, 'adjustmentsAmount', -10000000, 10000000)
         && isOptionalNumber(data, 'advanceAdjusted', 0, 1000000)
-        && isOptionalNumber(data, 'remainingAmount', 0, 1000000)
+        && isOptionalNumber(data, 'finalPayableAmount', 0, 10000000)
+        && isOptionalNumber(data, 'remainingAmount', 0, 10000000)
         && isOptionalString(data, 'billReferenceId', 128)
         && isOptionalString(data, 'dueDate', 20)
+        && isOptionalString(data, 'generationSource', 32)
+        && isOptionalTimestamp(data, 'generatedAt')
         && data.status in ['draft', 'issued', 'paid', 'overdue']
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
@@ -457,6 +468,15 @@ service cloud.firestore {
           && !(incoming().role in ['owner', 'admin'])
         )
       );
+
+      match /fcmTokens/{tokenId} {
+        allow get, list: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn()
+          && request.auth.uid == uid
+          && isValidId(tokenId)
+          && isValidFcmToken(incoming(), uid, tokenId);
+        allow delete: if isSignedIn() && request.auth.uid == uid && isValidId(tokenId);
+      }
 
       allow delete: if false;
     }
@@ -747,30 +767,39 @@ service cloud.firestore {
           && incoming().keys().hasOnly(['customerId', 'bottleQuantity', 'reason', 'status', 'createdAt', 'updatedAt'])
         ) || isOwner()
       );
-      allow update: if isOwner() && isValidId(requestId) && isValidUrgentRequest(incoming())
-        && incoming().customerId == existing().customerId
-        && incoming().createdAt == existing().createdAt;
+      allow update: if isSignedIn() && isValidId(requestId) && isValidUrgentRequest(incoming()) && (
+        (
+          isOwner()
+          && incoming().customerId == existing().customerId
+          && incoming().createdAt == existing().createdAt
+        ) || (
+          isRider()
+          && existing().riderId == request.auth.uid
+          && incoming().customerId == existing().customerId
+          && incoming().riderId == existing().riderId
+          && incoming().bottleQuantity == existing().bottleQuantity
+          && incoming().createdAt == existing().createdAt
+          && existing().status in ['accepted', 'out_for_delivery']
+          && incoming().status in ['out_for_delivery', 'fulfilled']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        )
+      );
       allow delete: if isOwner();
     }
 
     // -------------------------------------------------------------------------
-    // NOTIFICATIONS
+    // NOTIFICATIONS (Cloud Functions write-only; strictly recipient-scoped reads & readFlag)
     // -------------------------------------------------------------------------
     match /notifications/{notificationId} {
-      allow get: if isSignedIn() && isValidId(notificationId) && (existing().userId == request.auth.uid || isOwner());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isOwner());
-      allow create: if isOwner() && isValidId(notificationId) && isValidNotification(incoming());
-      allow update: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) && (
-        (
-          existing().userId == request.auth.uid
-          && incoming().userId == existing().userId
-          && incoming().title == existing().title
-          && incoming().body == existing().body
-          && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['readFlag'])
-        ) || isOwner()
-      );
-      allow delete: if isOwner();
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if false;
+      allow update: if isSignedIn()
+        && isValidId(notificationId)
+        && existing().userId == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['readFlag'])
+        && incoming().readFlag is bool;
+      allow delete: if false;
     }
 
     // -------------------------------------------------------------------------
@@ -798,6 +827,11 @@ service cloud.firestore {
       allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isOwner());
       allow create, update: if isOwner() && isValidId(billId) && isValidMonthlyBill(incoming());
       allow delete: if false;
+    }
+
+    match /billingRuns/{runId} {
+      allow get, list: if isOwner();
+      allow write: if false;
     }
 
     match /ledgerEntries/{entryId} {

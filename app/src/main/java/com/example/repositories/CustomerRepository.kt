@@ -28,6 +28,8 @@ interface CustomerDashboardRepository {
   fun observeBottleExchangeTransactions(customerId: String): Flow<List<BottleExchangeTransactionDoc>>
   suspend fun submitComplaint(category: String, message: String): Result<String>
   suspend fun markNotificationRead(notificationId: String): Result<Unit>
+  suspend fun markAllNotificationsRead(userId: String, notificationIds: List<String>): Result<Unit> =
+    Result.success(Unit)
 }
 
 /**
@@ -139,6 +141,29 @@ class FirestoreCustomerDashboardRepository(
       throw e
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.UPDATE, "${FirestoreCollections.NOTIFICATIONS}/$notificationId")
+      Result.failure(e)
+    }
+
+  override suspend fun markAllNotificationsRead(userId: String, notificationIds: List<String>): Result<Unit> =
+    try {
+      val uid = requireUserId()
+      if (uid != userId || notificationIds.isEmpty()) {
+        return Result.success(Unit)
+      }
+      val col = db.collection(FirestoreCollections.NOTIFICATIONS)
+      val chunks = notificationIds.distinct().filter { it.isNotBlank() }.chunked(400)
+      for (chunk in chunks) {
+        val batch = db.batch()
+        for (id in chunk) {
+          batch.update(col.document(id), "readFlag", true)
+        }
+        batch.commit().await()
+      }
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, FirestoreCollections.NOTIFICATIONS)
       Result.failure(e)
     }
 }

@@ -6,28 +6,40 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.firebase.FirebaseProvider
 import com.example.models.AdminProfileDoc
+import com.example.models.BillingRunDoc
 import com.example.models.CashCollectionDoc
 import com.example.models.CustomerProfileDoc
 import com.example.models.DeliveryDoc
+import com.example.models.LedgerEntryDoc
 import com.example.models.MonthlyBillDoc
 import com.example.models.MonthlyBillGenerationResult
+import com.example.models.NotificationDoc
 import com.example.models.PaymentCalculator
+import com.example.models.PaymentDoc
 import com.example.models.PaymentSubmissionDoc
 import com.example.models.RiderCashHandoverDoc
 import com.example.models.RiderCashReconciliation
+import com.example.models.UiState
 import com.example.models.currentYearMonth
 import com.example.models.formatDateOnly
+import com.example.models.previousYearMonthKarachi
 import com.example.repositories.AdminManagementRepository
 import com.example.repositories.FirestoreAdminManagementRepository
+import com.example.repositories.FirestoreNotificationInboxRepository
 import com.example.repositories.FirestoreOwnerPaymentsRepository
+import com.example.repositories.NotificationInboxRepository
 import com.example.repositories.OwnerPaymentsRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -91,6 +103,7 @@ class OwnerPaymentsViewModel(
   private val currentUid: String = "",
   private val isPrimaryOwner: Boolean = true,
   private val initialLoadState: OwnerDataLoadState = OwnerDataLoadState.Loading,
+  private val notificationRepo: NotificationInboxRepository? = null,
 ) : ViewModel() {
 
   private val _selectedTab = MutableStateFlow(OwnerConsoleTab.DASHBOARD)
@@ -101,6 +114,12 @@ class OwnerPaymentsViewModel(
 
   private val _dataLoadState = MutableStateFlow<OwnerDataLoadState>(initialLoadState)
   val dataLoadState: StateFlow<OwnerDataLoadState> = _dataLoadState.asStateFlow()
+
+  private val _showNotificationsSheet = MutableStateFlow(false)
+  val showNotificationsSheet: StateFlow<Boolean> = _showNotificationsSheet.asStateFlow()
+
+  private val _highlightedItemId = MutableStateFlow<String?>(null)
+  val highlightedItemId: StateFlow<String?> = _highlightedItemId.asStateFlow()
 
   private val retryTrigger = MutableStateFlow(0)
   private val failedSources = mutableMapOf<String, String>()
@@ -134,9 +153,34 @@ class OwnerPaymentsViewModel(
     retryTrigger.flatMapLatest { repository.observeAllMonthlyBills() }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+  val billingRuns: StateFlow<List<BillingRunDoc>> =
+    retryTrigger.flatMapLatest { repository.observeBillingRuns() }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
   val handovers: StateFlow<List<RiderCashHandoverDoc>> =
     retryTrigger.flatMapLatest { repository.observeAllHandovers() }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+  val notificationsState: StateFlow<UiState<List<NotificationDoc>>> =
+    if (notificationRepo != null && currentUid.isNotBlank()) {
+      retryTrigger.flatMapLatest { notificationRepo.observeNotifications(currentUid) }
+        .map<List<NotificationDoc>, UiState<List<NotificationDoc>>> { list ->
+          val sorted = list.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+          if (sorted.isEmpty()) UiState.Empty else UiState.Success(sorted)
+        }
+        .catch { err ->
+          if (err is CancellationException) throw err
+          emit(UiState.Error(message = formatOwnerFirestoreError("notifications", err)))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+    } else {
+      MutableStateFlow(UiState.Empty)
+    }
+
+  val unreadNotificationCount: StateFlow<Int> =
+    notificationsState
+      .map { state -> (state as? UiState.Success)?.data?.count { !it.readFlag } ?: 0 }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
 
   fun reportStreamLoaded(source: String) {
     synchronized(this) {
@@ -174,6 +218,43 @@ class OwnerPaymentsViewModel(
 
   fun selectTab(tab: OwnerConsoleTab) {
     _selectedTab.value = tab
+  }
+
+  fun openNotifications() {
+    _showNotificationsSheet.value = true
+  }
+
+  fun closeNotifications() {
+    _showNotificationsSheet.value = false
+  }
+
+  fun highlightItem(itemId: String?) {
+    _highlightedItemId.value = itemId?.takeIf { it.isNotBlank() }
+  }
+
+  fun clearHighlightedItem() {
+    _highlightedItemId.value = null
+  }
+
+  fun markNotificationRead(notificationId: String) {
+    val repo = notificationRepo ?: return
+    if (notificationId.isBlank()) return
+    viewModelScope.launch {
+      repo.markAsRead(notificationId)
+    }
+  }
+
+  fun markAllNotificationsRead() {
+    val repo = notificationRepo ?: return
+    if (currentUid.isBlank()) return
+    val ids = (notificationsState.value as? UiState.Success)?.data
+      ?.filter { !it.readFlag && it.id.isNotBlank() }
+      ?.map { it.id }
+      .orEmpty()
+    if (ids.isEmpty()) return
+    viewModelScope.launch {
+      repo.markAllAsRead(currentUid, ids)
+    }
   }
 
   fun clearBanner() {
@@ -283,6 +364,53 @@ class OwnerPaymentsViewModel(
     }
   }
 
+  fun generateMonthlyBillsForMonth(
+    billingMonth: String = previousYearMonthKarachi(),
+    payments: List<PaymentDoc> = emptyList(),
+    ledgerEntries: List<LedgerEntryDoc> = emptyList(),
+  ) {
+    if (_actionState.value.isProcessing) return
+    if (!isOwnerAuthorized()) {
+      _actionState.update { OwnerActionState(bannerMessage = "Owner authorization is required for billing management.", isError = true) }
+      return
+    }
+    val cleanMonth = billingMonth.trim()
+    if (!cleanMonth.matches(Regex("^\\d{4}-\\d{2}$"))) {
+      _actionState.update { OwnerActionState(bannerMessage = "Use YYYY-MM billing month format.", isError = true) }
+      return
+    }
+    _actionState.update { OwnerActionState(isProcessing = true) }
+    viewModelScope.launch {
+      repository.generateMonthlyBillsBatch(
+        billingMonth = cleanMonth,
+        customers = customers.value,
+        deliveries = deliveries.value,
+        existingBills = monthlyBills.value,
+        payments = payments,
+        ledgerEntries = ledgerEntries,
+      ).onSuccess { result ->
+        val summary = "Billing $cleanMonth: ${result.generatedCount} generated, " +
+          "${result.skippedDuplicateCount} already existed, " +
+          "${result.skippedNoRateCount} missing rate, " +
+          "${result.skippedNoDeliveriesCount} no deliveries" +
+          if (result.failedCount > 0) ", ${result.failedCount} failed." else "."
+        _actionState.update {
+          OwnerActionState(
+            bannerMessage = summary,
+            isError = result.failedCount > 0,
+          )
+        }
+      }.onFailure { err ->
+        _actionState.update {
+          OwnerActionState(
+            bannerMessage = err.localizedMessage ?: "Batch billing failed.",
+            isError = true,
+          )
+        }
+      }
+    }
+  }
+
   fun submitRiderHandover(
     riderId: String,
     actualCashHandedOver: Double,
@@ -334,6 +462,7 @@ class OwnerPaymentsViewModel(
         adminRepository = FirestoreAdminManagementRepository(appContext, db, auth),
         currentUid = currentUid,
         isPrimaryOwner = isPrimaryOwner,
+        notificationRepo = FirestoreNotificationInboxRepository(db, auth),
       )
       return vm as T
     }

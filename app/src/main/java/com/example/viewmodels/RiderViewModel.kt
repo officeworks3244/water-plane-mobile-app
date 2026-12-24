@@ -16,6 +16,7 @@ import com.example.models.CashCollectionType
 import com.example.models.CustomerBottleBalanceView
 import com.example.models.DeliveryDoc
 import com.example.models.FailedDeliveryReason
+import com.example.models.NotificationDoc
 import com.example.models.OrderDoc
 import com.example.models.RiderDashboardMetrics
 import com.example.models.RiderDeliveryFilter
@@ -26,12 +27,15 @@ import com.example.models.RiderProfileDoc
 import com.example.models.RiderStockSummary
 import com.example.models.RiderTab
 import com.example.models.UiState
+import com.example.models.UrgentRequestDoc
 import com.example.models.generateBottleTxReference
 import com.example.models.generatePaymentReference
+import com.example.repositories.FirestoreNotificationInboxRepository
 import com.example.repositories.FirestoreRiderCashRepository
 import com.example.repositories.FirestoreRiderLocationRepository
 import com.example.repositories.FirestoreRiderOperationsRepository
 import com.example.repositories.FirestoreRiderRepository
+import com.example.repositories.NotificationInboxRepository
 import com.example.repositories.RiderCashRepository
 import com.example.repositories.RiderLocationRepository
 import com.example.repositories.RiderOperationsRepository
@@ -69,6 +73,7 @@ class RiderViewModel(
   private val locationService: RiderLocationService = UnconfiguredRiderLocationService(),
   private val riderCashRepo: RiderCashRepository? = null,
   private val locationRepo: RiderLocationRepository? = null,
+  private val notificationRepo: NotificationInboxRepository? = null,
 ) : ViewModel() {
 
   private val _selectedTab = MutableStateFlow(RiderTab.DASHBOARD)
@@ -79,6 +84,12 @@ class RiderViewModel(
 
   private val _selectedDeliveryId = MutableStateFlow<String?>(null)
   val selectedDeliveryId: StateFlow<String?> = _selectedDeliveryId.asStateFlow()
+
+  private val _highlightedUrgentRequestId = MutableStateFlow<String?>(null)
+  val highlightedUrgentRequestId: StateFlow<String?> = _highlightedUrgentRequestId.asStateFlow()
+
+  private val _showNotificationsSheet = MutableStateFlow(false)
+  val showNotificationsSheet: StateFlow<Boolean> = _showNotificationsSheet.asStateFlow()
 
   private val _actionState = MutableStateFlow(RiderActionState())
   val actionState: StateFlow<RiderActionState> = _actionState.asStateFlow()
@@ -112,6 +123,36 @@ class RiderViewModel(
     (riderCashRepo?.observeRiderCashCollections(uid) ?: kotlinx.coroutines.flow.flowOf(emptyList()))
       .catch { emit(emptyList()) }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+  val urgentRequestsState: StateFlow<UiState<List<UrgentRequestDoc>>> =
+    riderOpsRepo.observeAssignedUrgentRequests(uid)
+      .map<List<UrgentRequestDoc>, UiState<List<UrgentRequestDoc>>> { list ->
+        if (list.isEmpty()) UiState.Empty else UiState.Success(list)
+      }
+      .catch { error ->
+        val fsErr = unwrapFirestoreError(error)
+        if (fsErr == null && error is CancellationException) throw error
+        emit(UiState.Error(message = friendlyMessage(fsErr ?: error, "Unable to load urgent requests.")))
+      }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+  val notificationsState: StateFlow<UiState<List<NotificationDoc>>> =
+    (notificationRepo?.observeNotifications(uid) ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+      .map<List<NotificationDoc>, UiState<List<NotificationDoc>>> { list ->
+        val sorted = list.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+        if (sorted.isEmpty()) UiState.Empty else UiState.Success(sorted)
+      }
+      .catch { error ->
+        val fsErr = unwrapFirestoreError(error)
+        if (fsErr == null && error is CancellationException) throw error
+        emit(UiState.Error(message = friendlyMessage(fsErr ?: error, "Unable to load notifications.")))
+      }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+  val unreadNotificationCount: StateFlow<Int> =
+    notificationsState
+      .map { state -> (state as? UiState.Success)?.data?.count { !it.readFlag } ?: 0 }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
 
   val deliveriesState: StateFlow<UiState<List<RiderDeliveryItem>>> =
     combine(
@@ -189,6 +230,64 @@ class RiderViewModel(
 
   fun selectDelivery(deliveryId: String) {
     _selectedDeliveryId.value = deliveryId
+  }
+
+  fun highlightUrgentRequest(requestId: String?) {
+    _highlightedUrgentRequestId.value = requestId?.takeIf { it.isNotBlank() }
+  }
+
+  fun openNotifications() {
+    _showNotificationsSheet.value = true
+  }
+
+  fun closeNotifications() {
+    _showNotificationsSheet.value = false
+  }
+
+  fun markNotificationRead(notificationId: String) {
+    val repo = notificationRepo ?: return
+    if (notificationId.isBlank()) return
+    viewModelScope.launch {
+      repo.markAsRead(notificationId)
+    }
+  }
+
+  fun markAllNotificationsRead() {
+    val repo = notificationRepo ?: return
+    val ids = (notificationsState.value as? UiState.Success)?.data
+      ?.filter { !it.readFlag && it.id.isNotBlank() }
+      ?.map { it.id }
+      .orEmpty()
+    if (ids.isEmpty()) return
+    viewModelScope.launch {
+      repo.markAllAsRead(uid, ids)
+    }
+  }
+
+  fun advanceUrgentRequestStatus(request: UrgentRequestDoc, nextStatus: String) {
+    if (_actionState.value.isUpdatingDelivery) return
+    _actionState.update { it.copy(isUpdatingDelivery = true, bannerMessage = null, isError = false) }
+    viewModelScope.launch {
+      val result = riderOpsRepo.updateAssignedUrgentRequestStatus(request.id, nextStatus)
+      result.onSuccess {
+        val statusLabel = if (nextStatus == "out_for_delivery") "Out for Delivery" else "Fulfilled"
+        _actionState.update {
+          it.copy(
+            isUpdatingDelivery = false,
+            bannerMessage = "Urgent request (${request.bottleQuantity} bottle(s)) marked $statusLabel.",
+            isError = false,
+          )
+        }
+      }.onFailure { err ->
+        _actionState.update {
+          it.copy(
+            isUpdatingDelivery = false,
+            bannerMessage = friendlyMessage(err, "Unable to update urgent request."),
+            isError = true,
+          )
+        }
+      }
+    }
   }
 
   fun startDuty(loadedFullBottles: Long? = null) {
@@ -683,6 +782,7 @@ class RiderViewModel(
         locationService = AndroidRiderLocationController(appContext.applicationContext),
         riderCashRepo = FirestoreRiderCashRepository(db, auth),
         locationRepo = FirestoreRiderLocationRepository(db, auth),
+        notificationRepo = FirestoreNotificationInboxRepository(db, auth),
       ) as T
     }
   }

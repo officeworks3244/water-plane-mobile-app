@@ -36,8 +36,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material3.Icon
 import com.example.R
 import com.example.components.PrimaryButton
+import com.example.components.formatNotificationCategoryLabel
 import com.example.localization.LocalAppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.bidiLtr
@@ -52,6 +57,10 @@ fun NotificationsDialog(
   onMarkRead: (String) -> Unit = {},
   isLoading: Boolean = false,
   errorMessage: String? = null,
+  onMarkAllRead: () -> Unit = {},
+  onNotificationClick: (CustomerNotification) -> Unit = { item ->
+    if (item.isUnread) onMarkRead(item.id)
+  },
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
@@ -62,10 +71,36 @@ fun NotificationsDialog(
     containerColor = MaterialTheme.colorScheme.surface,
     titleContentColor = MaterialTheme.colorScheme.onSurface,
     title = {
-      Text(
-        text = localizedString(R.string.notifications_title),
-        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text(
+          text = localizedString(R.string.notifications_title),
+          style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+          modifier = Modifier.weight(1f),
+        )
+        if (notifications.any { it.isUnread }) {
+          TextButton(
+            onClick = onMarkAllRead,
+            modifier = Modifier
+              .heightIn(min = 48.dp)
+              .testTag("customer_notifications_mark_all"),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.DoneAll,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+              text = "Mark all read",
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            )
+          }
+        }
+      }
     },
     text = {
       Column(
@@ -122,17 +157,23 @@ fun NotificationsDialog(
                 modifier = Modifier
                   .fillMaxWidth()
                   .clip(MaterialTheme.shapes.medium)
-                  .clickable(enabled = item.isUnread) { onMarkRead(item.id) },
+                  .clickable { onNotificationClick(item) },
                 shape = MaterialTheme.shapes.medium,
                 color = if (item.isUnread) {
                   MaterialTheme.colorScheme.primaryContainer
                 } else {
                   MaterialTheme.colorScheme.surface
                 },
-                border = BorderStroke(1.dp, extended.subtleBorder),
+                border = BorderStroke(
+                  width = if (item.isUnread) 1.5.dp else 1.dp,
+                  color = if (item.isUnread) MaterialTheme.colorScheme.primary else extended.subtleBorder,
+                ),
               ) {
                 Row(
-                  modifier = Modifier.padding(12.dp),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(12.dp),
                   verticalAlignment = Alignment.Top,
                 ) {
                   if (item.isUnread) {
@@ -146,6 +187,21 @@ fun NotificationsDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                   }
                   Column(modifier = Modifier.weight(1f)) {
+                    if (item.category.isNotBlank()) {
+                      Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, extended.subtleBorder),
+                        modifier = Modifier.padding(bottom = 4.dp),
+                      ) {
+                        Text(
+                          text = formatNotificationCategoryLabel(item.category),
+                          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                          color = MaterialTheme.colorScheme.primary,
+                          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                      }
+                    }
                     Text(
                       text = item.title,
                       style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),

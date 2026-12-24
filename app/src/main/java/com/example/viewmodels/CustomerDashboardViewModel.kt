@@ -38,10 +38,11 @@ data class CustomerDashboardUiState(
   val complaintError: String? = null,
   val statusMessage: String? = null,
   val isStatusError: Boolean = false,
+  val highlightedComplaintId: String? = null,
 )
 
 class CustomerDashboardViewModel(
-  uid: String,
+  private val uid: String,
   private val repository: CustomerDashboardRepository,
 ) : ViewModel() {
 
@@ -143,6 +144,21 @@ class CustomerDashboardViewModel(
     viewModelScope.launch {
       repository.markNotificationRead(notificationId)
     }
+  }
+
+  fun markAllNotificationsRead() {
+    val ids = (notificationsState.value as? UiState.Success)?.data
+      ?.filter { !it.readFlag && it.id.isNotBlank() }
+      ?.map { it.id }
+      .orEmpty()
+    if (ids.isEmpty()) return
+    viewModelScope.launch {
+      repository.markAllNotificationsRead(uid, ids)
+    }
+  }
+
+  fun highlightComplaint(complaintId: String?) {
+    _uiState.update { it.copy(highlightedComplaintId = complaintId?.takeIf { id -> id.isNotBlank() }) }
   }
 
   fun openComplaintDialog() {

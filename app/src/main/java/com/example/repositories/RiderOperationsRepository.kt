@@ -6,6 +6,7 @@ import com.example.models.BottleExchangeTransactionDoc
 import com.example.models.DeliveryDoc
 import com.example.models.FirestoreCollections
 import com.example.models.OrderDoc
+import com.example.models.UrgentRequestDoc
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -69,6 +70,14 @@ interface RiderOperationsRepository {
     extraFullGiven: Long,
     emptiesReturned: Long,
   ): Result<Unit>
+
+  fun observeAssignedUrgentRequests(riderId: String): Flow<List<UrgentRequestDoc>> =
+    kotlinx.coroutines.flow.flowOf(emptyList())
+
+  suspend fun updateAssignedUrgentRequestStatus(
+    requestId: String,
+    nextStatus: String,
+  ): Result<Unit> = Result.success(Unit)
 }
 
 /**
@@ -319,6 +328,65 @@ class FirestoreRiderOperationsRepository(
       "Direct bottle balance edits are restricted. Use Extra Full Bottles or Record Empty Bottle Return to log this update.",
     ),
   )
+
+  override fun observeAssignedUrgentRequests(riderId: String): Flow<List<UrgentRequestDoc>> = flow {
+    val path = FirestoreCollections.URGENT_REQUESTS
+    emitAll(
+      db.collection(path)
+        .whereEqualTo("riderId", riderId)
+        .snapshots()
+        .map { snap ->
+          snap.toObjects(UrgentRequestDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            .sortedByDescending { (it.updatedAt ?: it.createdAt)?.toDate()?.time ?: 0L }
+        }
+        .catch { error ->
+          val fsErr = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+          if (fsErr?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+            emit(emptyList())
+          } else {
+            logFlowError(error, OperationType.LIST, path, riderId)
+            throw error
+          }
+        },
+    )
+  }
+
+  override suspend fun updateAssignedUrgentRequestStatus(
+    requestId: String,
+    nextStatus: String,
+  ): Result<Unit> {
+    val cleanId = requestId.trim()
+    val path = "${FirestoreCollections.URGENT_REQUESTS}/$cleanId"
+    return try {
+      val uid = requireRiderUid()
+      require(cleanId.isNotEmpty()) { "Invalid urgent request reference." }
+      require(nextStatus in setOf("out_for_delivery", "fulfilled")) {
+        "Riders can only update urgent requests to Out for Delivery or Fulfilled."
+      }
+      val ref = db.document(path)
+      val snap = ref.get().await()
+      if (!snap.exists()) {
+        return Result.failure(IllegalStateException("Assigned urgent request not found."))
+      }
+      if (snap.getString("riderId") != uid) {
+        return Result.failure(IllegalStateException("You can only update urgent requests assigned to you."))
+      }
+      ref.update(
+        mapOf(
+          "status" to nextStatus,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        ),
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, path)
+      Result.failure(e)
+    }
+  }
 
   private fun logFlowError(
     error: Throwable,

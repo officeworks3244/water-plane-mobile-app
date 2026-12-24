@@ -2,15 +2,23 @@ package com.example.repositories
 
 import com.example.firebase.OperationType
 import com.example.firebase.handleFirestoreError
+import com.example.models.BillingRunDoc
 import com.example.models.CashCollectionDoc
 import com.example.models.CustomerProfileDoc
 import com.example.models.DeliveryDoc
 import com.example.models.FirestoreCollections
+import com.example.models.LedgerEntryDoc
 import com.example.models.MonthlyBillDoc
+import com.example.models.MonthlyBillGenerationResult
+import com.example.models.MonthlyBillingBatchResult
+import com.example.models.PaymentCalculator
+import com.example.models.PaymentDoc
 import com.example.models.PaymentSubmissionDoc
 import com.example.models.RiderCashHandoverDoc
 import com.example.models.RiderCashReconciliation
 import com.example.models.generatePaymentReference
+import com.example.models.monthlyBillDocId
+import com.example.models.roundMoney
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -21,9 +29,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlin.math.abs
 
 interface OwnerPaymentsRepository {
   fun observeAllCustomers(): Flow<List<CustomerProfileDoc>>
@@ -32,6 +42,7 @@ interface OwnerPaymentsRepository {
   fun observeAllCashCollections(): Flow<List<CashCollectionDoc>>
   fun observeAllMonthlyBills(): Flow<List<MonthlyBillDoc>>
   fun observeAllHandovers(): Flow<List<RiderCashHandoverDoc>>
+  fun observeBillingRuns(): Flow<List<BillingRunDoc>> = emptyFlow()
 
   suspend fun updateCustomerBottleRate(customerId: String, newRate: Double): Result<Unit>
 
@@ -49,6 +60,15 @@ interface OwnerPaymentsRepository {
     bill: MonthlyBillDoc,
     advanceApplied: Double,
   ): Result<Unit>
+
+  suspend fun generateMonthlyBillsBatch(
+    billingMonth: String,
+    customers: List<CustomerProfileDoc>,
+    deliveries: List<DeliveryDoc>,
+    existingBills: List<MonthlyBillDoc>,
+    payments: List<PaymentDoc> = emptyList(),
+    ledgerEntries: List<LedgerEntryDoc> = emptyList(),
+  ): Result<MonthlyBillingBatchResult> = Result.success(MonthlyBillingBatchResult(billingMonth = billingMonth))
 
   suspend fun recordRiderCashHandover(
     reconciliation: RiderCashReconciliation,
@@ -73,6 +93,7 @@ class FirestoreOwnerPaymentsRepository(
   override fun observeAllCashCollections(): Flow<List<CashCollectionDoc>> = safeListFlow(FirestoreCollections.CASH_COLLECTIONS)
   override fun observeAllMonthlyBills(): Flow<List<MonthlyBillDoc>> = safeListFlow(FirestoreCollections.MONTHLY_BILLS)
   override fun observeAllHandovers(): Flow<List<RiderCashHandoverDoc>> = safeListFlow(FirestoreCollections.RIDER_CASH_HANDOVERS)
+  override fun observeBillingRuns(): Flow<List<BillingRunDoc>> = safeListFlow(FirestoreCollections.BILLING_RUNS)
 
   private inline fun <reified T : Any> safeListFlow(collection: String): Flow<List<T>> = flow {
     emitAll(
@@ -230,38 +251,48 @@ class FirestoreOwnerPaymentsRepository(
       if (tx.get(billRef).exists()) {
         throw IllegalStateException("Monthly bill for ${bill.billingMonth} already exists for this customer.")
       }
+      val finalPayable = bill.effectiveFinalPayable
       tx.set(
         billRef,
         mapOf(
           "customerId" to bill.customerId,
+          "customerName" to bill.customerName,
           "billingMonth" to bill.billingMonth,
           "totalBottles" to bill.totalBottles,
           "appliedRate" to bill.appliedRate,
           "totalAmount" to bill.totalAmount,
+          "previousOutstandingBalance" to bill.previousOutstandingBalance,
+          "verifiedPaymentsAmount" to bill.verifiedPaymentsAmount,
           "paidAmount" to bill.paidAmount,
+          "adjustmentsAmount" to bill.adjustmentsAmount,
           "advanceAdjusted" to bill.advanceAdjusted,
+          "finalPayableAmount" to finalPayable,
           "remainingAmount" to bill.remainingAmount,
           "billReferenceId" to bill.id,
           "dueDate" to bill.dueDate,
+          "generationSource" to bill.generationSource,
           "status" to bill.status,
+          "generatedAt" to FieldValue.serverTimestamp(),
           "createdAt" to FieldValue.serverTimestamp(),
           "updatedAt" to FieldValue.serverTimestamp(),
         ).filterValues { it != null },
       )
-      tx.set(
-        ledgerRef,
-        mapOf(
-          "customerId" to bill.customerId,
-          "entryType" to "monthly_bill",
-          "amount" to bill.totalAmount,
-          "description" to "Monthly bill ${bill.billingMonth} (${bill.totalBottles} × PKR ${bill.appliedRate})",
-          "referenceId" to bill.id,
-          "status" to "posted",
-          "createdBy" to ownerUid,
-          "billingMonth" to bill.billingMonth,
-          "createdAt" to FieldValue.serverTimestamp(),
-        ),
-      )
+      if (bill.totalAmount > 0.0) {
+        tx.set(
+          ledgerRef,
+          mapOf(
+            "customerId" to bill.customerId,
+            "entryType" to "monthly_bill",
+            "amount" to bill.totalAmount,
+            "description" to "Monthly bill ${bill.billingMonth} (${bill.totalBottles} × PKR ${bill.appliedRate})",
+            "referenceId" to bill.id,
+            "status" to "posted",
+            "createdBy" to ownerUid,
+            "billingMonth" to bill.billingMonth,
+            "createdAt" to FieldValue.serverTimestamp(),
+          ),
+        )
+      }
       if (advanceApplied > 0.0) {
         tx.set(
           advLedgerRef,
@@ -284,6 +315,131 @@ class FirestoreOwnerPaymentsRepository(
     throw e
   } catch (e: Exception) {
     handleFirestoreError(e, OperationType.WRITE, "${FirestoreCollections.MONTHLY_BILLS}/${bill.id}")
+    Result.failure(e)
+  }
+
+  override suspend fun generateMonthlyBillsBatch(
+    billingMonth: String,
+    customers: List<CustomerProfileDoc>,
+    deliveries: List<DeliveryDoc>,
+    existingBills: List<MonthlyBillDoc>,
+    payments: List<PaymentDoc>,
+    ledgerEntries: List<LedgerEntryDoc>,
+  ): Result<MonthlyBillingBatchResult> = try {
+    requireOwnerUid()
+    val cleanMonth = billingMonth.trim()
+    require(cleanMonth.matches(Regex("^\\d{4}-\\d{2}$"))) { "Use YYYY-MM billing month format." }
+
+    val verifiedMethods = setOf("cash", "easypaisa", "jazzcash", "bank_transfer", "online")
+    val verifiedStatuses = setOf("verified", "recorded")
+    val ignoredLedgerStatuses = setOf("pending_verification", "rejected", "reversed")
+
+    var generated = 0
+    var skippedDup = 0
+    var skippedRate = 0
+    var skippedDel = 0
+    var failed = 0
+
+    val monthlyCustomers = customers.filter {
+      it.accountStatus.equals("active", ignoreCase = true) &&
+        it.paymentPlan.equals("monthly", ignoreCase = true)
+    }
+
+    for (customer in monthlyCustomers) {
+      val billId = monthlyBillDocId(customer.uid, cleanMonth)
+      val verifiedPaid = payments
+        .filter { p ->
+          p.customerId == customer.uid &&
+            p.status.trim().lowercase() in verifiedStatuses &&
+            p.method.trim().lowercase() in verifiedMethods &&
+            (p.billingMonth?.takeIf { it.isNotBlank() } ?: p.paymentDate?.take(7)) == cleanMonth
+        }
+        .distinctBy { it.referenceId?.takeIf { r -> r.isNotBlank() } ?: it.id }
+        .sumOf { it.amount.coerceAtLeast(0.0) }
+
+      val custLedger = ledgerEntries
+        .filter { entry ->
+          entry.customerId == customer.uid &&
+            entry.status.trim().lowercase() !in ignoredLedgerStatuses &&
+            entry.id != "bill_$billId" &&
+            entry.id != "adv_$billId" &&
+            entry.referenceId != billId &&
+            entry.referenceId != "adv_$billId"
+        }
+        .distinctBy { it.referenceId?.takeIf { r -> r.isNotBlank() } ?: it.id }
+
+      var priorNet = 0.0
+      var adjustments = 0.0
+      for (entry in custLedger) {
+        val m = entry.billingMonth?.takeIf { it.length >= 7 }?.take(7)
+          ?: entry.createdAt?.toDate()?.let { com.example.models.formatDateOnly(it.time).take(7) }
+        val t = entry.entryType.trim().lowercase()
+        if (m != null && m < cleanMonth) {
+          when (t) {
+            "charge", "daily_sale", "monthly_bill" -> if (entry.amount > 0.0) priorNet += entry.amount
+            "payment", "verified_payment", "credit", "refund", "advance_adjustment" -> if (entry.amount > 0.0) priorNet -= entry.amount
+            "adjustment", "correction" -> priorNet += entry.amount
+          }
+        } else if (m == cleanMonth) {
+          when (t) {
+            "credit", "refund" -> if (entry.amount > 0.0) adjustments -= entry.amount
+            "adjustment", "correction" -> adjustments += entry.amount
+          }
+        }
+      }
+
+      val prevOutstanding = if (priorNet > 0.0) roundMoney(priorNet) else 0.0
+      val availableAdvance = if (priorNet < 0.0) roundMoney(abs(priorNet)) else 0.0
+
+      when (
+        val calc = PaymentCalculator.generateMonthlyBill(
+          customerId = customer.uid,
+          customerName = customer.fullName.ifBlank { customer.email },
+          customerRate = customer.bottleRate,
+          billingMonth = cleanMonth,
+          deliveries = deliveries,
+          existingBills = existingBills,
+          verifiedPaymentsForMonth = verifiedPaid,
+          availableAdvance = availableAdvance,
+          previousOutstandingBalance = prevOutstanding,
+          adjustmentsAmount = adjustments,
+          generationSource = "manual_retry",
+        )
+      ) {
+        is MonthlyBillGenerationResult.DuplicateBill -> skippedDup += 1
+        is MonthlyBillGenerationResult.MissingCustomerRate -> skippedRate += 1
+        is MonthlyBillGenerationResult.NoCompletedDeliveries -> skippedDel += 1
+        is MonthlyBillGenerationResult.InvalidBillingMonth -> failed += 1
+        is MonthlyBillGenerationResult.Success -> {
+          val saveRes = saveGeneratedMonthlyBill(calc.bill, calc.bill.advanceAdjusted)
+          if (saveRes.isSuccess) {
+            generated += 1
+          } else {
+            val msg = saveRes.exceptionOrNull()?.message.orEmpty()
+            if (msg.contains("already exists", ignoreCase = true)) {
+              skippedDup += 1
+            } else {
+              failed += 1
+            }
+          }
+        }
+      }
+    }
+
+    Result.success(
+      MonthlyBillingBatchResult(
+        billingMonth = cleanMonth,
+        generatedCount = generated,
+        skippedDuplicateCount = skippedDup,
+        skippedNoRateCount = skippedRate,
+        skippedNoDeliveriesCount = skippedDel,
+        failedCount = failed,
+      ),
+    )
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    handleFirestoreError(e, OperationType.WRITE, FirestoreCollections.MONTHLY_BILLS)
     Result.failure(e)
   }
 

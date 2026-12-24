@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.firebase.FirebaseProvider
+import com.example.firebase.FirestoreNotificationTokenService
+import com.example.firebase.NotificationTokenService
 import com.example.localization.AppLanguageState
 import com.example.models.AccountRole
 import com.example.models.CustomerRegistrationDraft
@@ -49,6 +51,7 @@ class AuthViewModel(
   private val userRepository: UserRepository,
   private val customerProfileRepository: FirestoreCustomerProfileRepository,
   private val adminManagementRepository: AdminManagementRepository? = null,
+  private val notificationTokenService: NotificationTokenService? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(AuthUiState())
@@ -320,6 +323,11 @@ class AuthViewModel(
       if (RoleResolutionPolicy.isCustomerProfileAllowedForRole(actualRole)) {
         val profileCheck = customerProfileRepository.getCustomerProfileOnce(user.uid)
         profileCheck.onSuccess { customerDoc ->
+          notificationTokenService?.let { svc ->
+            viewModelScope.launch {
+              runCatching { svc.syncCurrentFcmToken(userDoc.uid, userDoc.role) }
+            }
+          }
           _uiState.update {
             it.copy(
               sessionState = AuthSessionState.SignedIn(
@@ -342,6 +350,11 @@ class AuthViewModel(
           }
         }
       } else {
+        notificationTokenService?.let { svc ->
+          viewModelScope.launch {
+            runCatching { svc.syncCurrentFcmToken(userDoc.uid, userDoc.role) }
+          }
+        }
         _uiState.update {
           it.copy(
             sessionState = AuthSessionState.SignedIn(
@@ -406,6 +419,10 @@ class AuthViewModel(
 
   fun signOut(context: Context, onComplete: () -> Unit = {}) {
     viewModelScope.launch {
+      val currentUid = authRepository.currentUser?.uid
+      if (!currentUid.isNullOrBlank()) {
+        runCatching { notificationTokenService?.clearDeviceToken(currentUid) }
+      }
       authRepository.signOut(context)
       _uiState.update {
         AuthUiState(sessionState = AuthSessionState.SignedOut)
@@ -441,6 +458,7 @@ class AuthViewModel(
         userRepository = UserRepository(db, auth),
         customerProfileRepository = FirestoreCustomerProfileRepository(db, auth),
         adminManagementRepository = FirestoreAdminManagementRepository(appContext, db, auth),
+        notificationTokenService = FirestoreNotificationTokenService(appContext, db, auth),
       ) as T
     }
   }

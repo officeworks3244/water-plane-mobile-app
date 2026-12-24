@@ -25,3 +25,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       - name: Compile Android code and run unit tests
         run: ./gradlew testDebugUnitTest compileDebugKotlin --no-daemon
+
+  functions-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: functions/package-lock.json
+      - name: Install dependencies and run Cloud Functions tests
+        run: npm --prefix functions ci && npm --prefix functions test
+

@@ -901,3 +901,245 @@ test("Primary owner UID hehm15loIYfBhil4tOHVp8fCj4R2 can list riderDutyRecords a
   await assertFails(customerDb.collection("riderDutyRecords").get());
   await assertFails(customerDb.collection("riderLocations").get());
 });
+
+test("Notifications: recipient-scoped reads & readFlag-only updates; client creation and cross-user reads denied", async () => {
+  await seedUsers();
+  const ts = pastDate(10000);
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("notifications").doc("notif_c1").set({
+      userId: CUSTOMER_UID,
+      title: "Complaint Resolved",
+      body: "Fresh replacement bottle dispatched.",
+      category: "complaints",
+      relatedId: "comp_1",
+      targetRole: "customer",
+      targetTab: "history",
+      readFlag: false,
+      createdAt: ts,
+    });
+    await db.collection("notifications").doc("notif_owner").set({
+      userId: OWNER_UID,
+      title: "New Urgent Request",
+      body: "Alice requested 3 bottles.",
+      category: "urgent_requests",
+      relatedId: "urg_1",
+      targetRole: "owner",
+      targetTab: "complaints",
+      readFlag: false,
+      createdAt: ts,
+    });
+  });
+
+  // Clients (including owner) cannot forge notification docs directly
+  await assertFails(
+    customerDb.collection("notifications").doc("notif_fake").set({
+      userId: CUSTOMER_UID,
+      title: "Fake",
+      body: "Fake",
+      readFlag: false,
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    ownerDb.collection("notifications").doc("notif_owner_fake").set({
+      userId: CUSTOMER_UID,
+      title: "Fake",
+      body: "Fake",
+      readFlag: false,
+      createdAt: ts,
+    })
+  );
+
+  // Recipient can list/get own notifications and toggle readFlag only
+  await assertSucceeds(
+    customerDb.collection("notifications").where("userId", "==", CUSTOMER_UID).get()
+  );
+  await assertSucceeds(customerDb.collection("notifications").doc("notif_c1").update({ readFlag: true }));
+
+  // Recipient cannot mutate title or body, nor delete
+  await assertFails(customerDb.collection("notifications").doc("notif_c1").update({ title: "Edited", readFlag: true }));
+  await assertFails(customerDb.collection("notifications").doc("notif_c1").delete());
+
+  // Cross-user reads denied (even owner reading customer notification doc)
+  await assertFails(otherDb.collection("notifications").doc("notif_c1").get());
+  await assertFails(ownerDb.collection("notifications").doc("notif_c1").get());
+  await assertSucceeds(ownerDb.collection("notifications").where("userId", "==", OWNER_UID).get());
+});
+
+test("FCM tokens: strictly owner-of-uid scoped with schema validation", async () => {
+  await seedUsers();
+  const ts = pastDate(5000);
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+
+  await assertSucceeds(
+    customerDb.collection("users").doc(CUSTOMER_UID).collection("fcmTokens").doc("dev_1").set({
+      uid: CUSTOMER_UID,
+      deviceId: "dev_1",
+      token: "fcm_valid_sample_token_1234567890",
+      platform: "android",
+      appRole: "customer",
+      active: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Cannot write into another user's fcmTokens subcollection
+  await assertFails(
+    ownerDb.collection("users").doc(CUSTOMER_UID).collection("fcmTokens").doc("dev_evil").set({
+      uid: CUSTOMER_UID,
+      deviceId: "dev_evil",
+      token: "fcm_valid_sample_token_1234567890",
+      platform: "android",
+      appRole: "customer",
+      active: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Invalid platform rejected
+  await assertFails(
+    customerDb.collection("users").doc(CUSTOMER_UID).collection("fcmTokens").doc("dev_bad").set({
+      uid: CUSTOMER_UID,
+      deviceId: "dev_bad",
+      token: "fcm_valid_sample_token_1234567890",
+      platform: "web",
+      appRole: "customer",
+      active: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    customerDb.collection("users").doc(CUSTOMER_UID).collection("fcmTokens").doc("dev_1").delete()
+  );
+});
+
+test("Urgent requests: assigned rider can read and mark out_for_delivery/fulfilled only", async () => {
+  await seedUsers();
+  const ts = pastDate(10000);
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("urgentRequests").doc("urg_assigned").set({
+      customerId: CUSTOMER_UID,
+      riderId: RIDER_UID,
+      bottleQuantity: 3,
+      reason: "Guests arriving",
+      status: "accepted",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+
+  await assertSucceeds(riderDb.collection("urgentRequests").where("riderId", "==", RIDER_UID).get());
+  await assertSucceeds(
+    riderDb.collection("urgentRequests").doc("urg_assigned").update({
+      status: "out_for_delivery",
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertSucceeds(
+    riderDb.collection("urgentRequests").doc("urg_assigned").update({
+      status: "fulfilled",
+      updatedAt: pastDate(100),
+    })
+  );
+  // Rider cannot assign to another rider or change quantity
+  await assertFails(
+    riderDb.collection("urgentRequests").doc("urg_assigned").update({
+      bottleQuantity: 99,
+      updatedAt: pastDate(50),
+    })
+  );
+  // Customer cannot self-accept
+  await assertFails(
+    customerDb.collection("urgentRequests").doc("urg_assigned").update({
+      status: "fulfilled",
+      updatedAt: pastDate(50),
+    })
+  );
+});
+
+test("Automated monthlyBills schema & billingRuns: owner read-only runs, customer own bills only, rider denied", async () => {
+  await seedUsers();
+  const ts = pastDate(10000);
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
+  const riderDb = testEnv.authenticatedContext(RIDER_UID).firestore();
+
+  const billId = `${CUSTOMER_UID}_2026-11`;
+  await assertSucceeds(
+    ownerDb.collection("monthlyBills").doc(billId).set({
+      customerId: CUSTOMER_UID,
+      customerName: "Alice Customer",
+      billingMonth: "2026-11",
+      totalBottles: 12,
+      appliedRate: 150,
+      totalAmount: 1800,
+      previousOutstandingBalance: 300,
+      verifiedPaymentsAmount: 500,
+      paidAmount: 500,
+      adjustmentsAmount: -100,
+      advanceAdjusted: 0,
+      finalPayableAmount: 2000,
+      remainingAmount: 1500,
+      billReferenceId: billId,
+      dueDate: "2026-12-10",
+      generationSource: "manual_retry",
+      status: "issued",
+      generatedAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Owning customer can read own bill; other customer & rider denied; nobody can delete
+  await assertSucceeds(customerDb.collection("monthlyBills").doc(billId).get());
+  await assertFails(otherDb.collection("monthlyBills").doc(billId).get());
+  await assertFails(riderDb.collection("monthlyBills").doc(billId).get());
+  await assertFails(ownerDb.collection("monthlyBills").doc(billId).delete());
+
+  // Customer cannot fabricate monthly bill
+  await assertFails(
+    customerDb.collection("monthlyBills").doc(`${CUSTOMER_UID}_2026-12`).set({
+      customerId: CUSTOMER_UID,
+      billingMonth: "2026-12",
+      totalBottles: 1,
+      totalAmount: 10,
+      paidAmount: 10,
+      status: "paid",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // billingRuns seeded by Admin SDK: owner can read; customer/rider denied; ALL client writes denied
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("billingRuns").doc("2026-11").set({
+      billingMonth: "2026-11",
+      source: "scheduled",
+      generatedCount: 1,
+      failedCount: 0,
+      status: "completed",
+      lastRunAt: ts,
+    });
+  });
+
+  await assertSucceeds(ownerDb.collection("billingRuns").doc("2026-11").get());
+  await assertFails(customerDb.collection("billingRuns").doc("2026-11").get());
+  await assertFails(riderDb.collection("billingRuns").doc("2026-11").get());
+  await assertFails(ownerDb.collection("billingRuns").doc("2026-12").set({ billingMonth: "2026-12" }));
+});
+
+

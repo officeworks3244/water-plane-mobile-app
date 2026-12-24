@@ -23,6 +23,7 @@ object FirestoreCollections {
   const val BRANCHES = "branches"
   const val DAILY_STOCK_RECORDS = "dailyStockRecords"
   const val MONTHLY_BILLS = "monthlyBills"
+  const val BILLING_RUNS = "billingRuns"
   const val LEDGER_ENTRIES = "ledgerEntries"
   const val BOTTLE_EXCHANGE_TRANSACTIONS = "bottleExchangeTransactions"
   const val PAYMENT_SUBMISSIONS = "paymentSubmissions"
@@ -236,6 +237,12 @@ data class NotificationDoc(
   val title: String = "",
   val body: String = "",
   val category: String? = null,
+  val eventType: String? = null,
+  val relatedId: String? = null,
+  val relatedCollection: String? = null,
+  val targetRole: String? = null,
+  val targetTab: String? = null,
+  val data: Map<String, String> = emptyMap(),
   val readFlag: Boolean = false,
   @ServerTimestamp val createdAt: Timestamp? = null,
 )
@@ -270,17 +277,54 @@ data class DailyStockRecordDoc(
 data class MonthlyBillDoc(
   @DocumentId val id: String = "",
   val customerId: String = "",
+  val customerName: String? = null,
   val billingMonth: String = "",
   val totalBottles: Long = 0L,
   val appliedRate: Double = 0.0,
   val totalAmount: Double = 0.0,
+  val previousOutstandingBalance: Double = 0.0,
+  val verifiedPaymentsAmount: Double = 0.0,
   val paidAmount: Double = 0.0,
+  val adjustmentsAmount: Double = 0.0,
   val advanceAdjusted: Double = 0.0,
+  val finalPayableAmount: Double = 0.0,
   val remainingAmount: Double = 0.0,
   val billReferenceId: String? = null,
   val dueDate: String? = null,
+  val generationSource: String = "manual", // scheduled | manual_retry | manual
   val status: String = "draft", // draft | issued | paid | overdue
+  @ServerTimestamp val generatedAt: Timestamp? = null,
   @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+  /** Authoritative total payable (handles legacy docs written before finalPayableAmount existed). */
+  val effectiveFinalPayable: Double
+    get() = if (finalPayableAmount > 0.0 || previousOutstandingBalance > 0.0 || adjustmentsAmount != 0.0) {
+      finalPayableAmount.coerceAtLeast(0.0)
+    } else {
+      totalAmount.coerceAtLeast(0.0)
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class BillingRunDoc(
+  @DocumentId val id: String = "",
+  val billingMonth: String = "",
+  val source: String = "scheduled",
+  val triggeredBy: String = "",
+  val eligibleCount: Long = 0L,
+  val generatedCount: Long = 0L,
+  val skippedDuplicateCount: Long = 0L,
+  val skippedNoRateCount: Long = 0L,
+  val skippedNoDeliveriesCount: Long = 0L,
+  val failedCount: Long = 0L,
+  val totalBilledAmount: Double = 0.0,
+  val totalPayableAmount: Double = 0.0,
+  val totalCollectedAmount: Double = 0.0,
+  val totalRemainingAmount: Double = 0.0,
+  val status: String = "completed",
+  @ServerTimestamp val lastRunAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 

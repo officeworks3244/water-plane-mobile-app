@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,12 +70,18 @@ import com.example.components.AquaFloatingBottomBar
 import com.example.components.AquaFloatingNavItem
 import com.example.components.AquaLanguageSelector
 import com.example.components.AquaSecondaryButton
+import com.example.components.LiveNotificationsDialog
+import com.example.components.NotificationBellButton
+import com.example.components.NotificationPermissionRequestEffect
 import com.example.components.adaptiveHorizontalPadding
+import com.example.firebase.NotificationRouter
+import com.example.firebase.PendingNotificationNav
 import com.example.localization.LocalAppStrings
 import com.example.localization.riderTabLabel
 import com.example.models.AccountRole
 import com.example.models.RiderDeliveryItem
 import com.example.models.RiderTab
+import com.example.models.UiState
 import com.example.models.UserDocument
 import com.example.ui.theme.AquaFlowThemeTokens
 import com.example.viewmodels.RiderViewModel
@@ -86,6 +93,8 @@ fun RiderPortalScreen(
   onOpenDeliveryDetails: (RiderDeliveryItem) -> Unit,
   onSignOut: () -> Unit,
   modifier: Modifier = Modifier,
+  pendingNotificationNav: PendingNotificationNav? = null,
+  onConsumeNotificationNav: () -> Unit = {},
 ) {
   val strings = LocalAppStrings.current
   val extended = AquaFlowThemeTokens.extended
@@ -135,10 +144,17 @@ fun RiderPortalScreen(
     return
   }
 
+  NotificationPermissionRequestEffect()
+
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
   val deliveryFilter by viewModel.deliveryFilter.collectAsStateWithLifecycle()
   val riderProfileState by viewModel.riderProfileState.collectAsStateWithLifecycle()
   val deliveriesState by viewModel.deliveriesState.collectAsStateWithLifecycle()
+  val urgentRequestsState by viewModel.urgentRequestsState.collectAsStateWithLifecycle()
+  val highlightedUrgentId by viewModel.highlightedUrgentRequestId.collectAsStateWithLifecycle()
+  val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
+  val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
+  val showNotificationsSheet by viewModel.showNotificationsSheet.collectAsStateWithLifecycle()
   val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
   val stockSummary by viewModel.stockSummary.collectAsStateWithLifecycle()
   val actionState by viewModel.actionState.collectAsStateWithLifecycle()
@@ -147,6 +163,24 @@ fun RiderPortalScreen(
   var pendingLoadedBottles by remember { mutableStateOf<Long?>(null) }
   var showLocationRationale by remember { mutableStateOf(false) }
   var isRetryingLocationPermission by remember { mutableStateOf(false) }
+
+  val handleNotificationNavigation: (category: String, targetTab: String, relatedId: String) -> Unit = { category, targetTab, relatedId ->
+    val resolvedTab = NotificationRouter.resolveRiderTab(targetTab, category)
+    viewModel.selectTab(resolvedTab)
+    val isUrgent = category.equals("urgent_requests", ignoreCase = true) ||
+      targetTab.equals("urgent", ignoreCase = true)
+    viewModel.highlightUrgentRequest(if (isUrgent) relatedId else null)
+  }
+
+  LaunchedEffect(pendingNotificationNav) {
+    val nav = pendingNotificationNav ?: return@LaunchedEffect
+    if (nav.notificationId.isNotBlank()) {
+      viewModel.markNotificationRead(nav.notificationId)
+    }
+    viewModel.closeNotifications()
+    handleNotificationNavigation(nav.category, nav.targetTab, nav.relatedId)
+    onConsumeNotificationNav()
+  }
 
   val requiredPermissions = remember {
     buildList {
@@ -259,6 +293,12 @@ fun RiderPortalScreen(
                   overflow = TextOverflow.Ellipsis,
                 )
               }
+              NotificationBellButton(
+                unreadCount = unreadNotificationCount,
+                onClick = viewModel::openNotifications,
+                contentDescription = strings.cdNotifications,
+                testTag = "rider_notifications_button",
+              )
               AquaLanguageSelector(compact = true)
             }
             HorizontalDivider(color = extended.subtleBorder, thickness = 1.dp)
@@ -339,6 +379,10 @@ fun RiderPortalScreen(
             viewModel.selectDelivery(item.deliveryId)
             onOpenDeliveryDetails(item)
           },
+          urgentRequests = (urgentRequestsState as? UiState.Success)?.data.orEmpty(),
+          highlightedUrgentRequestId = highlightedUrgentId,
+          isUpdatingUrgent = actionState.isUpdatingDelivery,
+          onUpdateUrgentStatus = viewModel::advanceUrgentRequestStatus,
         )
         RiderTab.STOCK -> RiderStockTab(
           deliveriesState = deliveriesState,
@@ -407,6 +451,22 @@ fun RiderPortalScreen(
           Text("Not Now")
         }
       },
+    )
+  }
+
+  if (showNotificationsSheet) {
+    LiveNotificationsDialog(
+      notificationsState = notificationsState,
+      onDismiss = viewModel::closeNotifications,
+      onMarkAllRead = viewModel::markAllNotificationsRead,
+      onNotificationClick = { doc ->
+        if (!doc.readFlag) viewModel.markNotificationRead(doc.id)
+        viewModel.closeNotifications()
+        handleNotificationNavigation(doc.category.orEmpty(), doc.targetTab.orEmpty(), doc.relatedId.orEmpty())
+      },
+      title = "Rider Notifications",
+      emptySubtitle = "Assigned orders, urgent water requests, and handover alerts appear here.",
+      testTagPrefix = "rider_notifications",
     )
   }
 }

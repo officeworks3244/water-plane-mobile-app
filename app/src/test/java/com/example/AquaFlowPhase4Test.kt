@@ -97,6 +97,7 @@ class AquaFlowPhase4Test {
   @Test
   fun customerRegistrationScreen_validatesAndLocksRoleToCustomer() {
     var submittedDraft: CustomerRegistrationDraft? = null
+    var submittedPassword: String? = null
 
     composeTestRule.setContent {
       AquaFlowTheme {
@@ -107,6 +108,10 @@ class AquaFlowPhase4Test {
           onBack = {},
           onNavigateToLogin = {},
           onValidatedGoogleSignIn = { submittedDraft = it },
+          onValidatedEmailPassword = { draft, pass ->
+            submittedDraft = draft
+            submittedPassword = pass
+          },
         )
       }
     }
@@ -116,6 +121,8 @@ class AquaFlowPhase4Test {
     composeTestRule.onNodeWithTag("reg_full_name_input").performScrollTo().performTextInput("Ayesha Khan")
     composeTestRule.onNodeWithTag("reg_email_input").performScrollTo().performTextInput("ayesha@example.com")
     composeTestRule.onNodeWithTag("reg_mobile_input").performScrollTo().performTextInput("+92 300 1234567")
+    composeTestRule.onNodeWithTag("reg_password_input").performScrollTo().performTextInput("secret123")
+    composeTestRule.onNodeWithTag("reg_confirm_password_input").performScrollTo().performTextInput("secret123")
     composeTestRule.onNodeWithTag("reg_street_input").performScrollTo().performTextInput("House 14, St 5")
     composeTestRule.onNodeWithTag("reg_address_input").performScrollTo().performTextInput("Block B, Model Town")
     composeTestRule.onNodeWithTag("reg_area_input").performScrollTo().performTextInput("Model Town")
@@ -124,6 +131,7 @@ class AquaFlowPhase4Test {
     composeTestRule.waitForIdle()
 
     assertNotNull(submittedDraft)
+    assertEquals("secret123", submittedPassword)
     assertEquals("Ayesha Khan", submittedDraft?.fullName)
     assertEquals("Model Town", submittedDraft?.area)
     assertEquals("City Park", submittedDraft?.landmark)
@@ -165,6 +173,10 @@ class AquaFlowPhase4Test {
     }
 
     composeTestRule.onNodeWithText("ali@example.com").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Continue").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Continue").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("plan_option_daily").performScrollTo().performClick()
     composeTestRule.onNodeWithTag("qty_increase_button").performScrollTo().performClick()
     composeTestRule.onNodeWithTag("slot_option_evening").performScrollTo().performClick()

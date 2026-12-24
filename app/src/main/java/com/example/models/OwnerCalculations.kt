@@ -118,7 +118,7 @@ object OwnerCalculations {
 
     val monthlyBilled = monthlyBills
       .filter { it.billingMonth == currentMonth }
-      .sumOf { it.totalAmount }
+      .sumOf { it.effectiveFinalPayable }
     val outstanding = monthlyBills
       .filter { !it.status.equals("paid", ignoreCase = true) }
       .sumOf { it.remainingAmount.coerceAtLeast(0.0) }

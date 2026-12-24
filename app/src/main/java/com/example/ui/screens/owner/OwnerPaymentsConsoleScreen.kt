@@ -91,8 +91,13 @@ import com.example.components.AquaLoadingView
 import com.example.components.AquaNoticeBanner
 import com.example.components.AquaPrimaryButton
 import com.example.components.AquaSecondaryButton
+import com.example.components.LiveNotificationsDialog
+import com.example.components.NotificationBellButton
+import com.example.components.NotificationPermissionRequestEffect
 import com.example.components.PaymentStatusChip
 import com.example.components.adaptiveHorizontalPadding
+import com.example.firebase.NotificationRouter
+import com.example.firebase.PendingNotificationNav
 import com.example.localization.LocalAppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.bidiLtr
@@ -101,6 +106,7 @@ import com.example.localization.digitalMethodLabel
 import com.example.localization.formatBidiPkr
 import com.example.localization.ownerTabLabel
 import com.example.models.AuthNoticeKind
+import com.example.models.BillingRunDoc
 import com.example.models.BottleBalanceDoc
 import com.example.models.CashCollectionDoc
 import com.example.models.CashCollectionType
@@ -124,6 +130,7 @@ import com.example.models.UrgentRequestDoc
 import com.example.models.UserDocument
 import com.example.models.currentYearMonth
 import com.example.models.formatDateOnly
+import com.example.models.previousYearMonthKarachi
 import com.example.ui.theme.AquaFlowThemeTokens
 import com.example.viewmodels.OwnerActionState
 import com.example.viewmodels.OwnerConsoleTab
@@ -138,14 +145,23 @@ fun OwnerPaymentsConsoleScreen(
   onSignOut: () -> Unit,
   modifier: Modifier = Modifier,
   operationsViewModel: OwnerOperationsViewModel? = null,
+  pendingNotificationNav: PendingNotificationNav? = null,
+  onConsumeNotificationNav: () -> Unit = {},
 ) {
+  NotificationPermissionRequestEffect()
+
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+  val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
+  val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
+  val showNotificationsSheet by viewModel.showNotificationsSheet.collectAsStateWithLifecycle()
+  val highlightedItemId by viewModel.highlightedItemId.collectAsStateWithLifecycle()
   val actionState by viewModel.actionState.collectAsStateWithLifecycle()
   val customers by viewModel.customers.collectAsStateWithLifecycle()
   val deliveries by viewModel.deliveries.collectAsStateWithLifecycle()
   val submissions by viewModel.submissions.collectAsStateWithLifecycle()
   val cashCollections by viewModel.cashCollections.collectAsStateWithLifecycle()
   val monthlyBills by viewModel.monthlyBills.collectAsStateWithLifecycle()
+  val billingRuns by viewModel.billingRuns.collectAsStateWithLifecycle()
   val handovers by viewModel.handovers.collectAsStateWithLifecycle()
   val currentAdminProfile by viewModel.currentAdminProfile.collectAsStateWithLifecycle()
   val payLoadState by viewModel.dataLoadState.collectAsStateWithLifecycle()
@@ -173,6 +189,22 @@ fun OwnerPaymentsConsoleScreen(
     else -> OwnerDataLoadState.Ready
   }
 
+  val handleNotificationNavigation: (category: String, targetTab: String, relatedId: String) -> Unit = { category, targetTab, relatedId ->
+    val resolvedTab = NotificationRouter.resolveOwnerTab(targetTab, category)
+    viewModel.selectTab(resolvedTab)
+    viewModel.highlightItem(relatedId)
+  }
+
+  LaunchedEffect(pendingNotificationNav) {
+    val nav = pendingNotificationNav ?: return@LaunchedEffect
+    if (nav.notificationId.isNotBlank()) {
+      viewModel.markNotificationRead(nav.notificationId)
+    }
+    viewModel.closeNotifications()
+    handleNotificationNavigation(nav.category, nav.targetTab, nav.relatedId)
+    onConsumeNotificationNav()
+  }
+
   OwnerPaymentsConsoleContent(
     ownerName = userDoc.fullName.ifBlank { userDoc.email },
     isPrimaryOwner = isPrimaryOwner,
@@ -185,6 +217,7 @@ fun OwnerPaymentsConsoleScreen(
     submissions = submissions,
     cashCollections = cashCollections,
     monthlyBills = monthlyBills,
+    billingRuns = billingRuns,
     handovers = handovers,
     deliveries = deliveries,
     riders = riders,
@@ -211,6 +244,13 @@ fun OwnerPaymentsConsoleScreen(
     onRejectSubmission = viewModel::rejectSubmission,
     onUpdateRate = viewModel::updateBottleRate,
     onGenerateBill = viewModel::generateMonthlyBillForCustomer,
+    onGenerateMonthBatch = { month ->
+      viewModel.generateMonthlyBillsForMonth(
+        billingMonth = month,
+        payments = payments,
+        ledgerEntries = ledgerEntries,
+      )
+    },
     onSubmitHandover = viewModel::submitRiderHandover,
     onToggleCustomerStatus = { uid, st -> operationsViewModel?.updateCustomerStatus(uid, st) },
     onAssignCustomerRider = { cust, rider -> operationsViewModel?.assignCustomerToRider(cust, rider) },
@@ -226,9 +266,28 @@ fun OwnerPaymentsConsoleScreen(
     onResolveComplaint = { id, st, note -> operationsViewModel?.resolveComplaint(id, st, note) },
     onAssignUrgent = { req, rider -> operationsViewModel?.assignUrgentRequest(req, rider) },
     onUpdateUrgentStatus = { id, st -> operationsViewModel?.updateUrgentRequestStatus(id, st) },
+    unreadNotificationCount = unreadNotificationCount,
+    highlightedItemId = highlightedItemId,
+    onOpenNotifications = viewModel::openNotifications,
     onSignOut = onSignOut,
     modifier = modifier,
   )
+
+  if (showNotificationsSheet) {
+    LiveNotificationsDialog(
+      notificationsState = notificationsState,
+      onDismiss = viewModel::closeNotifications,
+      onMarkAllRead = viewModel::markAllNotificationsRead,
+      onNotificationClick = { doc ->
+        if (!doc.readFlag) viewModel.markNotificationRead(doc.id)
+        viewModel.closeNotifications()
+        handleNotificationNavigation(doc.category.orEmpty(), doc.targetTab.orEmpty(), doc.relatedId.orEmpty())
+      },
+      title = "Owner Notifications",
+      emptySubtitle = "Customer registrations, orders, urgent requests, complaints, and payment alerts appear here.",
+      testTagPrefix = "owner_notifications",
+    )
+  }
 }
 
 @Composable
@@ -243,6 +302,7 @@ fun OwnerPaymentsConsoleContent(
   submissions: List<PaymentSubmissionDoc>,
   cashCollections: List<CashCollectionDoc>,
   monthlyBills: List<MonthlyBillDoc>,
+  billingRuns: List<BillingRunDoc> = emptyList(),
   handovers: List<RiderCashHandoverDoc>,
   deliveries: List<DeliveryDoc> = emptyList(),
   riders: List<RiderProfileDoc> = emptyList(),
@@ -263,6 +323,7 @@ fun OwnerPaymentsConsoleContent(
   onRejectSubmission: (PaymentSubmissionDoc, String) -> Unit,
   onUpdateRate: (String, Double) -> Unit,
   onGenerateBill: (CustomerProfileDoc, String, Double) -> Unit,
+  onGenerateMonthBatch: (String) -> Unit = {},
   onSubmitHandover: (String, Double, String, String) -> Unit,
   onToggleCustomerStatus: (String, String) -> Unit = { _, _ -> },
   onAssignCustomerRider: (CustomerProfileDoc, RiderProfileDoc) -> Unit = { _, _ -> },
@@ -278,6 +339,9 @@ fun OwnerPaymentsConsoleContent(
   onResolveComplaint: (String, String, String) -> Unit = { _, _, _ -> },
   onAssignUrgent: (UrgentRequestDoc, RiderProfileDoc) -> Unit = { _, _ -> },
   onUpdateUrgentStatus: (String, String) -> Unit = { _, _ -> },
+  unreadNotificationCount: Int = 0,
+  highlightedItemId: String? = null,
+  onOpenNotifications: () -> Unit = {},
   onSignOut: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -359,6 +423,12 @@ fun OwnerPaymentsConsoleContent(
                       overflow = TextOverflow.Ellipsis,
                     )
                   }
+                  NotificationBellButton(
+                    unreadCount = unreadNotificationCount,
+                    onClick = onOpenNotifications,
+                    contentDescription = strings.cdNotifications,
+                    testTag = "owner_notifications_button",
+                  )
                   IconButton(
                     onClick = onRetryDataLoad,
                     modifier = Modifier.testTag("owner_refresh_button"),
@@ -630,9 +700,11 @@ fun OwnerPaymentsConsoleContent(
             OwnerConsoleTab.BILLING -> BillingTabContent(
               customers = customers,
               monthlyBills = monthlyBills,
+              billingRuns = billingRuns,
               isProcessing = actionState.isProcessing,
               horizontalPadding = horizontalPadding,
               onGenerateBill = onGenerateBill,
+              onGenerateMonthBatch = onGenerateMonthBatch,
             )
             OwnerConsoleTab.LEDGER -> OwnerLedgerTabContent(
               ledgerEntries = ledgerEntries,
@@ -657,6 +729,7 @@ fun OwnerPaymentsConsoleContent(
               onResolveComplaint = onResolveComplaint,
               onAssignUrgent = onAssignUrgent,
               onUpdateUrgentStatus = onUpdateUrgentStatus,
+              highlightedItemId = highlightedItemId,
             )
             OwnerConsoleTab.LOCATION -> OwnerLocationTabContent(
               riders = riders,
@@ -957,9 +1030,11 @@ private fun RatesTabContent(
 private fun BillingTabContent(
   customers: List<CustomerProfileDoc>,
   monthlyBills: List<MonthlyBillDoc>,
+  billingRuns: List<BillingRunDoc> = emptyList(),
   isProcessing: Boolean,
   horizontalPadding: Dp,
   onGenerateBill: (CustomerProfileDoc, String, Double) -> Unit,
+  onGenerateMonthBatch: (String) -> Unit = {},
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
@@ -967,14 +1042,111 @@ private fun BillingTabContent(
   val nameMap = remember(customers) { customers.associate { it.uid to it.fullName.ifBlank { it.email } } }
   var selectedCustomerId by rememberSaveable { mutableStateOf(customers.firstOrNull()?.uid.orEmpty()) }
   val selectedCustomer = customers.firstOrNull { it.uid == selectedCustomerId } ?: customers.firstOrNull()
-  var billingMonth by rememberSaveable { mutableStateOf(currentYearMonth()) }
+  val prevMonth = remember { previousYearMonthKarachi() }
+  val currMonth = remember { currentYearMonth() }
+  var billingMonth by rememberSaveable { mutableStateOf(currMonth) }
   var advanceText by rememberSaveable { mutableStateOf("0") }
+  val monthTotals = remember(monthlyBills, billingMonth) {
+    PaymentCalculator.computeMonthlyTotals(monthlyBills, billingMonth.trim())
+  }
+  val latestRun = remember(billingRuns, billingMonth) {
+    billingRuns.firstOrNull { it.billingMonth == billingMonth.trim() }
+  }
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 14.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
+    item {
+      Surface(
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("owner_billing_summary_card"),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.subtleBorder),
+        shadowElevation = 1.dp,
+      ) {
+        Column(
+          modifier = Modifier.padding(16.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Text(
+            text = "Monthly Billing Summary (${bidiLtr(billingMonth.ifBlank { currMonth }, language)})",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Total Payable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(
+                text = formatBidiPkr(monthTotals.totalFinalPayable, language),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Collected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(
+                text = formatBidiPkr(monthTotals.totalCollected, language),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = extended.success,
+              )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Remaining", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(
+                text = formatBidiPkr(monthTotals.totalRemaining, language),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = if (monthTotals.totalRemaining > 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
+          Text(
+            text = "${monthTotals.billCount} bill(s) • ${monthTotals.paidCount} paid • ${monthTotals.unpaidCount} pending • ${monthTotals.totalBottles} bottles",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          if (latestRun != null) {
+            Text(
+              text = "Last run (${latestRun.source}): ${latestRun.generatedCount} generated, ${latestRun.skippedDuplicateCount} skipped, ${latestRun.failedCount} failed • Status: ${latestRun.status}",
+              style = MaterialTheme.typography.labelSmall,
+              color = if (latestRun.failedCount > 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            )
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+              selected = billingMonth == prevMonth,
+              onClick = { billingMonth = prevMonth },
+              label = { Text("Prev: $prevMonth") },
+              modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("owner_billing_prev_month_chip"),
+            )
+            FilterChip(
+              selected = billingMonth == currMonth,
+              onClick = { billingMonth = currMonth },
+              label = { Text("Current: $currMonth") },
+              modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("owner_billing_curr_month_chip"),
+            )
+          }
+          AquaSecondaryButton(
+            text = "Generate / Retry All Monthly Bills",
+            onClick = { onGenerateMonthBatch(billingMonth.trim()) },
+            enabled = !isProcessing && customers.isNotEmpty(),
+            leadingIcon = Icons.Outlined.Refresh,
+            testTag = "owner_generate_month_batch_button",
+          )
+        }
+      }
+    }
+
     item {
       Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1077,6 +1249,11 @@ private fun BillingTabContent(
       }
     } else {
       items(monthlyBills, key = { it.id.ifBlank { "${it.customerId}_${it.billingMonth}" } }) { bill ->
+        val sourceTag = when (bill.generationSource.lowercase()) {
+          "scheduled" -> "Auto"
+          "manual_retry" -> "Batch Retry"
+          else -> "Manual"
+        }
         Surface(
           modifier = Modifier.fillMaxWidth(),
           shape = MaterialTheme.shapes.large,
@@ -1093,7 +1270,7 @@ private fun BillingTabContent(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Text(
-                text = "${nameMap[bill.customerId] ?: strings.roleCustomerTitle} • ${bidiLtr(bill.billingMonth, language)}",
+                text = "${nameMap[bill.customerId] ?: bill.customerName ?: strings.roleCustomerTitle} • ${bidiLtr(bill.billingMonth, language)}",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
@@ -1109,13 +1286,25 @@ private fun BillingTabContent(
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (bill.previousOutstandingBalance > 0.0 || bill.adjustmentsAmount != 0.0) {
+              Text(
+                text = "Prev Due: ${formatBidiPkr(bill.previousOutstandingBalance, language)} • Adj: ${formatBidiPkr(bill.adjustmentsAmount, language)} • Payable: ${formatBidiPkr(bill.effectiveFinalPayable, language)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
             Text(
-              text = strings.ownerBillAdvanceRemaining(
+              text = "Paid: ${formatBidiPkr(bill.paidAmount, language)} • ${strings.ownerBillAdvanceRemaining(
                 advanceDisplay = formatBidiPkr(bill.advanceAdjusted, language),
                 remainingDisplay = formatBidiPkr(bill.remainingAmount, language),
-              ),
+              )}",
               style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
               color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = "Source: $sourceTag${bill.dueDate?.takeIf { it.isNotBlank() }?.let { " • Due: $it" }.orEmpty()}",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }

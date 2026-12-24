@@ -271,6 +271,7 @@ class AquaFlowResponsiveTest {
             onBack = {},
             onNavigateToLogin = {},
             onValidatedGoogleSignIn = {},
+            onValidatedEmailPassword = { _, _ -> },
           )
         }
       }

@@ -391,10 +391,11 @@ private fun BalanceMetricTile(
 @Composable
 private fun MonthlyBillCard(bill: MonthlyBillDoc) {
   val extended = AquaFlowThemeTokens.extended
+  val finalPayable = bill.effectiveFinalPayable
   val remaining = if (bill.remainingAmount > 0.0 || bill.status == "paid") {
     bill.remainingAmount
   } else {
-    (bill.totalAmount - bill.paidAmount - bill.advanceAdjusted).coerceAtLeast(0.0)
+    (finalPayable - bill.paidAmount - bill.advanceAdjusted).coerceAtLeast(0.0)
   }
   Surface(
     modifier = Modifier
@@ -428,10 +429,22 @@ private fun MonthlyBillCard(bill: MonthlyBillDoc) {
       if (bill.appliedRate > 0.0) {
         BillDetailRow("Rate per Bottle", formatPkr(bill.appliedRate))
       }
-      BillDetailRow("Total Amount", formatPkr(bill.totalAmount))
-      BillDetailRow("Paid Amount", formatPkr(bill.paidAmount))
+      BillDetailRow("Current Month Charges", formatPkr(bill.totalAmount))
+      if (bill.previousOutstandingBalance > 0.0) {
+        BillDetailRow("Previous Balance", formatPkr(bill.previousOutstandingBalance))
+      }
+      if (bill.adjustmentsAmount != 0.0) {
+        BillDetailRow("Adjustments", formatPkr(bill.adjustmentsAmount))
+      }
+      if (bill.previousOutstandingBalance > 0.0 || bill.adjustmentsAmount != 0.0) {
+        BillDetailRow("Final Payable", formatPkr(finalPayable))
+      }
+      BillDetailRow("Verified Paid", formatPkr(bill.paidAmount))
       if (bill.advanceAdjusted > 0.0) {
         BillDetailRow("Advance Adjusted", formatPkr(bill.advanceAdjusted))
+      }
+      if (!bill.dueDate.isNullOrBlank()) {
+        BillDetailRow("Due Date", bill.dueDate)
       }
       HorizontalDivider(color = extended.subtleBorder)
       BillDetailRow("Remaining Due", formatPkr(remaining), emphasize = true)

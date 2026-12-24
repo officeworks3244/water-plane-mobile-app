@@ -28,6 +28,7 @@ import com.example.components.AquaBackdropVariant
 import com.example.components.AquaEmptyView
 import com.example.components.AquaErrorView
 import com.example.components.AquaLoadingView
+import com.example.firebase.PendingNotificationNav
 import com.example.localization.AppLanguageState
 import com.example.localization.LocalAppStrings
 import com.example.models.AccountRole
@@ -64,6 +65,8 @@ fun AquaFlowNavHost(
   modifier: Modifier = Modifier,
   navController: NavHostController = rememberNavController(),
   enableFirebaseAuth: Boolean = true,
+  pendingNotificationNav: PendingNotificationNav? = null,
+  onConsumeNotificationNav: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val strings = LocalAppStrings.current
@@ -373,6 +376,8 @@ fun AquaFlowNavHost(
                   launchSingleTop = true
                 }
               },
+              pendingNotificationNav = pendingNotificationNav,
+              onConsumeNotificationNav = onConsumeNotificationNav,
             )
           }
         }
@@ -652,6 +657,8 @@ fun AquaFlowNavHost(
               }
             },
             onSignOut = performSignOut,
+            pendingNotificationNav = pendingNotificationNav,
+            onConsumeNotificationNav = onConsumeNotificationNav,
           )
         }
       } else if (profile != null) {
@@ -786,6 +793,8 @@ fun AquaFlowNavHost(
               operationsViewModel = ownerOperationsViewModel,
               userDoc = profile,
               onSignOut = performSignOut,
+              pendingNotificationNav = pendingNotificationNav,
+              onConsumeNotificationNav = onConsumeNotificationNav,
             )
           }
         } else {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,6 +30,9 @@ import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.CustomBottomNavigation
 import com.example.components.CustomTopBar
+import com.example.components.NotificationPermissionRequestEffect
+import com.example.firebase.NotificationRouter
+import com.example.firebase.PendingNotificationNav
 import com.example.localization.LocalAppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.bidiLtr
@@ -80,6 +84,8 @@ fun CustomerPortalScreen(
   onOpenOrderHistory: () -> Unit = {},
   onOpenOrderDetails: (OrderListItem) -> Unit = {},
   onOpenUrgentRequest: () -> Unit = {},
+  pendingNotificationNav: PendingNotificationNav? = null,
+  onConsumeNotificationNav: () -> Unit = {},
 ) {
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
@@ -101,6 +107,8 @@ fun CustomerPortalScreen(
     key = "payments_${authenticatedUser.uid}",
     factory = PaymentsViewModel.Factory(context.applicationContext, authenticatedUser.uid),
   )
+
+  NotificationPermissionRequestEffect()
 
   val uiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
   val bottleBalanceState by dashboardViewModel.bottleBalanceState.collectAsStateWithLifecycle()
@@ -244,6 +252,10 @@ fun CustomerPortalScreen(
         body = doc.body,
         timeAgo = doc.createdAt?.toDate()?.let { dateFormatter.format(it) }.orEmpty(),
         isUnread = !doc.readFlag,
+        category = doc.category.orEmpty(),
+        relatedId = doc.relatedId.orEmpty(),
+        targetTab = doc.targetTab.orEmpty(),
+        eventType = doc.eventType.orEmpty(),
       )
     }
 
@@ -291,6 +303,32 @@ fun CustomerPortalScreen(
   val historyError = (deliveriesState as? UiState.Error)?.message
     ?: (dashboardPaymentsState as? UiState.Error)?.message
   val historyLoading = deliveriesState is UiState.Loading || dashboardPaymentsState is UiState.Loading
+
+  val handleNotificationNavigation: (category: String, targetTab: String, relatedId: String) -> Unit = { category, targetTab, relatedId ->
+    val tabNorm = targetTab.lowercase().trim()
+    val catNorm = category.lowercase().trim()
+    if (tabNorm == "urgent" || tabNorm == "urgent_requests" || catNorm == "urgent_requests") {
+      onOpenUrgentRequest()
+    } else {
+      val resolvedTab = NotificationRouter.resolveCustomerTab(targetTab, category)
+      dashboardViewModel.selectTab(resolvedTab)
+      if (resolvedTab == CustomerTab.HISTORY && (catNorm == "complaints" || tabNorm == "complaints")) {
+        dashboardViewModel.highlightComplaint(relatedId)
+      } else {
+        dashboardViewModel.highlightComplaint(null)
+      }
+    }
+  }
+
+  LaunchedEffect(pendingNotificationNav) {
+    val nav = pendingNotificationNav ?: return@LaunchedEffect
+    if (nav.notificationId.isNotBlank()) {
+      dashboardViewModel.markNotificationRead(nav.notificationId)
+    }
+    dashboardViewModel.closeNotifications()
+    handleNotificationNavigation(nav.category, nav.targetTab, nav.relatedId)
+    onConsumeNotificationNav()
+  }
 
   AquaAppBackground(
     variant = AquaBackdropVariant.LIGHT,
@@ -398,6 +436,7 @@ fun CustomerPortalScreen(
               errorMessage = historyError,
               complaints = (complaintsState as? UiState.Success)?.data.orEmpty(),
               bottleExchanges = (bottleExchangeState as? UiState.Success)?.data.orEmpty(),
+              highlightedComplaintId = uiState.highlightedComplaintId,
             )
             CustomerTab.PROFILE -> CustomerProfileHubContent(
               snapshot = snapshot,
@@ -423,6 +462,14 @@ fun CustomerPortalScreen(
       onMarkRead = dashboardViewModel::markNotificationRead,
       isLoading = notificationsState is UiState.Loading,
       errorMessage = (notificationsState as? UiState.Error)?.message,
+      onMarkAllRead = dashboardViewModel::markAllNotificationsRead,
+      onNotificationClick = { item ->
+        if (item.isUnread) {
+          dashboardViewModel.markNotificationRead(item.id)
+        }
+        dashboardViewModel.closeNotifications()
+        handleNotificationNavigation(item.category, item.targetTab, item.relatedId)
+      },
     )
   }
 

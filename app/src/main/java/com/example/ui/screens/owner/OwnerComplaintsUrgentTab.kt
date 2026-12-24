@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,14 +53,32 @@ fun OwnerComplaintsUrgentTabContent(
   onResolveComplaint: (id: String, status: String, note: String) -> Unit,
   onAssignUrgent: (UrgentRequestDoc, RiderProfileDoc) -> Unit,
   onUpdateUrgentStatus: (id: String, status: String) -> Unit,
+  highlightedItemId: String? = null,
 ) {
   val extended = AquaFlowThemeTokens.extended
+  val customerMap = remember(customers) { customers.associateBy { it.uid } }
   val customerNames = remember(customers) { customers.associate { it.uid to it.fullName.ifBlank { it.email } } }
   val riderNames = remember(riders) { riders.associate { it.uid to it.fullName.ifBlank { it.email } } }
   var resolveTarget by remember { mutableStateOf<ComplaintDoc?>(null) }
   var assignUrgentTarget by remember { mutableStateOf<UrgentRequestDoc?>(null) }
+  val listState = rememberLazyListState()
+
+  LaunchedEffect(highlightedItemId, urgentRequests, complaints) {
+    val target = highlightedItemId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+    val urgIdx = urgentRequests.indexOfFirst { it.id == target }
+    if (urgIdx >= 0) {
+      listState.animateScrollToItem(1 + urgIdx)
+      return@LaunchedEffect
+    }
+    val cmpIdx = complaints.indexOfFirst { it.id == target }
+    if (cmpIdx >= 0) {
+      val urgentSectionItems = 1 + if (urgentRequests.isEmpty()) 1 else urgentRequests.size
+      listState.animateScrollToItem(urgentSectionItems + 1 + cmpIdx)
+    }
+  }
 
   LazyColumn(
+    state = listState,
     modifier = Modifier
       .fillMaxSize()
       .testTag("owner_complaints_urgent_list"),
@@ -90,18 +110,27 @@ fun OwnerComplaintsUrgentTabContent(
     } else {
       items(urgentRequests, key = { "urg_${it.id}" }) { req ->
         val assigned = req.riderId?.let { riderNames[it] } ?: "Unassigned"
+        val custDoc = customerMap[req.customerId]
+        val isHighlighted = !highlightedItemId.isNullOrBlank() && req.id == highlightedItemId
         Surface(
           shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, extended.subtleBorder),
+          color = if (isHighlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+          border = BorderStroke(
+            width = if (isHighlighted) 2.dp else 1.dp,
+            color = if (isHighlighted) MaterialTheme.colorScheme.primary else extended.subtleBorder,
+          ),
           shadowElevation = 1.dp,
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("owner_urgent_card_${req.id}"),
         ) {
           Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
               Text("${customerNames[req.customerId] ?: req.customerId} • ${req.bottleQuantity} bottle(s)", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-              Text(req.status.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+              Text(req.status.replace('_', ' ').replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
+            val addrLine = listOfNotNull(custDoc?.area?.takeIf { it.isNotBlank() }, custDoc?.address?.takeIf { it.isNotBlank() }).joinToString(" • ")
+            if (addrLine.isNotEmpty()) Text("Location: $addrLine", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!req.reason.isNullOrBlank()) Text("Reason: ${req.reason}", style = MaterialTheme.typography.bodySmall)
             Text("Assigned Rider: $assigned", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (req.status == "pending" || req.status == "accepted") {
@@ -145,12 +174,18 @@ fun OwnerComplaintsUrgentTabContent(
     } else {
       items(complaints, key = { "cmp_${it.id}" }) { cmp ->
         val isOpen = cmp.status == "open" || cmp.status == "in_review"
+        val isHighlighted = !highlightedItemId.isNullOrBlank() && cmp.id == highlightedItemId
         Surface(
           shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, extended.subtleBorder),
+          color = if (isHighlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+          border = BorderStroke(
+            width = if (isHighlighted) 2.dp else 1.dp,
+            color = if (isHighlighted) MaterialTheme.colorScheme.primary else extended.subtleBorder,
+          ),
           shadowElevation = 1.dp,
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("owner_complaint_card_${cmp.id}"),
         ) {
           Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {

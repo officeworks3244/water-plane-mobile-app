@@ -70,6 +70,10 @@ data class CustomerNotification(
   val body: String,
   val timeAgo: String,
   val isUnread: Boolean,
+  val category: String = "",
+  val relatedId: String = "",
+  val targetTab: String = "",
+  val eventType: String = "",
 )
 
 data class CustomerProfilePreview(

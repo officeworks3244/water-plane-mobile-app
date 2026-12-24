@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -221,9 +223,11 @@ fun CustomerHistoryScreen(
   errorMessage: String? = null,
   complaints: List<ComplaintDoc> = emptyList(),
   bottleExchanges: List<BottleExchangeTransactionDoc> = emptyList(),
+  highlightedComplaintId: String? = null,
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
+  val listState = rememberLazyListState()
   val filtered = when (selectedFilter) {
     HistoryFilter.ALL -> snapshot.recentActivities
     HistoryFilter.DELIVERIES -> snapshot.recentActivities.filter {
@@ -232,7 +236,18 @@ fun CustomerHistoryScreen(
     HistoryFilter.PAYMENTS -> snapshot.recentActivities.filter { it.type == ActivityType.PAYMENT }
   }
 
+  LaunchedEffect(highlightedComplaintId, complaints) {
+    val targetId = highlightedComplaintId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+    val idxInComplaints = complaints.indexOfFirst { it.id == targetId }
+    if (idxInComplaints >= 0) {
+      val headerCountBefore = 2 + (if (errorMessage != null) 1 else 0) +
+        (if (isLoading && filtered.isEmpty()) 1 else if (filtered.isEmpty()) 1 else filtered.size) + 1
+      listState.animateScrollToItem((headerCountBefore + idxInComplaints).coerceAtLeast(0))
+    }
+  }
+
   LazyColumn(
+    state = listState,
     modifier = modifier
       .fillMaxSize()
       .widthIn(max = 680.dp)
@@ -358,11 +373,17 @@ fun CustomerHistoryScreen(
       }
     } else {
       items(complaints, key = { "complaint_${it.id}" }) { complaint ->
+        val isHighlighted = !highlightedComplaintId.isNullOrBlank() && complaint.id == highlightedComplaintId
         Surface(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("customer_complaint_card_${complaint.id}"),
           shape = MaterialTheme.shapes.large,
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, extended.subtleBorder),
+          color = if (isHighlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+          border = BorderStroke(
+            width = if (isHighlighted) 2.dp else 1.dp,
+            color = if (isHighlighted) MaterialTheme.colorScheme.primary else extended.subtleBorder,
+          ),
         ) {
           Column(
             modifier = Modifier.padding(16.dp),

@@ -1,0 +1,422 @@
+import * as admin from "firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import {
+  onDocumentCreated,
+  onDocumentUpdated,
+  onDocumentWritten,
+} from "firebase-functions/v2/firestore";
+import {
+  DATABASE_ID,
+  ensureAdminInitialized,
+  getPlantFirestore,
+  getPlantMessaging,
+} from "./config";
+import {
+  createFirestoreMonthlyBillingAdapter,
+  getPreviousBillingMonthKarachi,
+  isValidBillingMonth,
+  runMonthlyBillingCycle,
+} from "./billing/monthlyBilling";
+import { createFirestoreNotificationAdapter } from "./notifications/service";
+import {
+  handleCashHandoverChanged,
+  handleComplaintCreated,
+  handleComplaintUpdated,
+  handleCustomerCreated,
+  handleCustomerUpdated,
+  handleDeliveryCreated,
+  handleDeliveryUpdated,
+  handleMonthlyBillChanged,
+  handleOrderCreated,
+  handleOrderUpdated,
+  handlePaymentCreated,
+  handlePaymentSubmissionCreated,
+  handlePaymentSubmissionUpdated,
+  handleRiderAssignmentChanged,
+  handleRiderUpdated,
+  handleUrgentRequestCreated,
+  handleUrgentRequestUpdated,
+} from "./notifications/handlers";
+
+ensureAdminInitialized();
+const db = getPlantFirestore();
+const notificationAdapter = createFirestoreNotificationAdapter(db, getPlantMessaging());
+const billingAdapter = createFirestoreMonthlyBillingAdapter(db);
+
+async function requireActiveOwnerOrAdmin(auth: { uid?: string } | undefined) {
+  if (!auth || !auth.uid) {
+    throw new HttpsError("unauthenticated", "Authentication is required.");
+  }
+  const adminSnap = await db.collection("admins").doc(auth.uid).get();
+  if (!adminSnap.exists || adminSnap.data()?.accountStatus !== "active") {
+    throw new HttpsError("permission-denied", "Active owner or admin authorization required.");
+  }
+  return adminSnap.data() as Record<string, unknown>;
+}
+
+/**
+ * Trusted server-side Rider account provisioning without replacing the caller's Auth session.
+ */
+export const createRiderAccount = onCall(async (request) => {
+  const actor = await requireActiveOwnerOrAdmin(request.auth);
+  const perms = (actor.permissions as Record<string, unknown> | undefined) || {};
+  if (actor.role !== "owner" && perms.riders !== true) {
+    throw new HttpsError("permission-denied", "Missing rider management permission.");
+  }
+
+  const data = (request.data || {}) as Record<string, unknown>;
+  const cleanEmail = String(data.email || "").trim().toLowerCase();
+  const cleanName = String(data.fullName || "").trim();
+  const cleanPass = String(data.temporaryPassword || "");
+  const phone = data.phone ? String(data.phone).trim() : null;
+  const assignedArea = String(data.assignedArea || "").trim();
+
+  if (!cleanName || !cleanEmail.includes("@") || cleanPass.length < 6) {
+    throw new HttpsError("invalid-argument", "Provide valid name, email, and password (min 6 chars).");
+  }
+
+  let userRecord;
+  try {
+    userRecord = await admin.auth().createUser({
+      email: cleanEmail,
+      password: cleanPass,
+      displayName: cleanName,
+      disabled: false,
+    });
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    const msg = (err as { message?: string })?.message;
+    if (code === "auth/email-already-exists") {
+      throw new HttpsError("already-exists", "An account with this email already exists.");
+    }
+    throw new HttpsError("internal", msg || "Unable to create Auth user.");
+  }
+
+  const uid = userRecord.uid;
+  const batch = db.batch();
+  batch.set(db.collection("users").doc(uid), {
+    uid,
+    fullName: cleanName,
+    email: cleanEmail,
+    role: "rider",
+    accountStatus: "active",
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  batch.set(db.collection("riders").doc(uid), {
+    uid,
+    fullName: cleanName,
+    email: cleanEmail,
+    phone,
+    assignedArea,
+    accountStatus: "active",
+    dutyStatus: "off_duty",
+    loadedFullBottles: 0,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  batch.set(db.collection("auditLogs").doc(), {
+    actorUid: request.auth?.uid || "",
+    actorRole: String(actor.role || "owner"),
+    action: "create_rider_server",
+    targetCollection: "riders",
+    targetId: uid,
+    summary: `Server provisioned rider ${cleanEmail}`,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  await batch.commit();
+
+  return { uid, email: cleanEmail, fullName: cleanName };
+});
+
+/**
+ * Scheduled generator for next-day delivery order sheets (22:00 Asia/Karachi).
+ */
+export const generateNextDayOrderSheets = onSchedule(
+  { schedule: "0 22 * * *", timeZone: "Asia/Karachi" },
+  async () => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const customersSnap = await db.collection("customers")
+      .where("accountStatus", "==", "active")
+      .get();
+
+    const batch = db.batch();
+    let count = 0;
+    for (const doc of customersSnap.docs) {
+      const c = doc.data();
+      if (!c.dailyBottleQuantity || c.dailyBottleQuantity <= 0) continue;
+      const orderId = `auto_${doc.id}_${tomorrow}`;
+      const orderRef = db.collection("orders").doc(orderId);
+      const existing = await orderRef.get();
+      if (existing.exists) continue;
+      batch.set(orderRef, {
+        customerId: doc.id,
+        riderId: c.assignedRiderId || null,
+        bottleQuantity: c.dailyBottleQuantity,
+        timeSlot: c.preferredTimeSlot || "Morning",
+        customerDisplayName: c.fullName || "",
+        deliveryAddress: c.address || "",
+        deliveryArea: c.area || "",
+        deliveryLandmark: c.landmark || "",
+        deliveryDate: tomorrow,
+        status: c.assignedRiderId ? "assigned" : "pending",
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      count += 1;
+    }
+    if (count > 0) await batch.commit();
+  },
+);
+
+/**
+ * Automatic Monthly Bill Generation (1st of every month at 00:05 Asia/Karachi).
+ * Calculates idempotent statements for the previous billing month on the named Firestore database.
+ */
+export const generateMonthlyBills = onSchedule(
+  { schedule: "5 0 1 * *", timeZone: "Asia/Karachi" },
+  async () => {
+    const billingMonth = getPreviousBillingMonthKarachi(new Date());
+    await runMonthlyBillingCycle(
+      billingAdapter,
+      billingMonth,
+      "scheduled",
+      "system_scheduler",
+    );
+  },
+);
+
+/**
+ * Secure manual generation / retry trigger restricted to active Owner/Admin accounts.
+ */
+export const runMonthlyBillingNow = onCall(async (request) => {
+  const actor = await requireActiveOwnerOrAdmin(request.auth);
+  const data = (request.data || {}) as Record<string, unknown>;
+  const rawMonth = typeof data.billingMonth === "string" ? data.billingMonth.trim() : "";
+  const billingMonth = rawMonth || getPreviousBillingMonthKarachi(new Date());
+  if (!isValidBillingMonth(billingMonth)) {
+    throw new HttpsError("invalid-argument", "Provide billingMonth in YYYY-MM format.");
+  }
+
+  const summary = await runMonthlyBillingCycle(
+    billingAdapter,
+    billingMonth,
+    "manual_retry",
+    request.auth?.uid || "owner",
+  );
+
+  await db.collection("auditLogs").add({
+    actorUid: request.auth?.uid || "",
+    actorRole: String(actor.role || "owner"),
+    action: "run_monthly_billing",
+    targetCollection: "billingRuns",
+    targetId: billingMonth,
+    summary: `Monthly billing ${billingMonth}: generated=${summary.generatedCount}, duplicates=${summary.skippedDuplicateCount}, failed=${summary.failedCount}`,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+
+  return summary;
+});
+
+// ---------------------------------------------------------------------------
+// REAL-TIME NOTIFICATION FIRESTORE TRIGGERS (NAMED DATABASE ONLY)
+// ---------------------------------------------------------------------------
+
+export const onComplaintCreated = onDocumentCreated(
+  { document: "complaints/{complaintId}", database: DATABASE_ID },
+  async (event) => {
+    await handleComplaintCreated(
+      notificationAdapter,
+      event.params.complaintId,
+      event.data?.data(),
+    );
+  },
+);
+
+export const onComplaintUpdated = onDocumentUpdated(
+  { document: "complaints/{complaintId}", database: DATABASE_ID },
+  async (event) => {
+    await handleComplaintUpdated(
+      notificationAdapter,
+      event.params.complaintId,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onUrgentRequestCreated = onDocumentCreated(
+  { document: "urgentRequests/{requestId}", database: DATABASE_ID },
+  async (event) => {
+    await handleUrgentRequestCreated(
+      notificationAdapter,
+      event.params.requestId,
+      event.data?.data(),
+    );
+  },
+);
+
+export const onUrgentRequestUpdated = onDocumentUpdated(
+  { document: "urgentRequests/{requestId}", database: DATABASE_ID },
+  async (event) => {
+    await handleUrgentRequestUpdated(
+      notificationAdapter,
+      event.params.requestId,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onOrderCreated = onDocumentCreated(
+  { document: "orders/{orderId}", database: DATABASE_ID },
+  async (event) => {
+    await handleOrderCreated(
+      notificationAdapter,
+      event.params.orderId,
+      event.data?.data(),
+    );
+  },
+);
+
+export const onOrderUpdated = onDocumentUpdated(
+  { document: "orders/{orderId}", database: DATABASE_ID },
+  async (event) => {
+    await handleOrderUpdated(
+      notificationAdapter,
+      event.params.orderId,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onDeliveryCreated = onDocumentCreated(
+  { document: "deliveries/{deliveryId}", database: DATABASE_ID },
+  async (event) => {
+    await handleDeliveryCreated(
+      notificationAdapter,
+      event.params.deliveryId,
+      event.data?.data(),
+    );
+  },
+);
+
+export const onDeliveryUpdated = onDocumentUpdated(
+  { document: "deliveries/{deliveryId}", database: DATABASE_ID },
+  async (event) => {
+    await handleDeliveryUpdated(
+      notificationAdapter,
+      event.params.deliveryId,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onPaymentSubmissionCreated = onDocumentCreated(
+  { document: "paymentSubmissions/{subId}", database: DATABASE_ID },
+  async (event) => {
+    await handlePaymentSubmissionCreated(
+      notificationAdapter,
+      event.params.subId,
+      event.data?.data(),
+    );
+  },
+);
+
+export const onPaymentSubmissionUpdated = onDocumentUpdated(
+  { document: "paymentSubmissions/{subId}", database: DATABASE_ID },
+  async (event) => {
+    await handlePaymentSubmissionUpdated(
+      notificationAdapter,
+      event.params.subId,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onPaymentCreated = onDocumentCreated(
+  { document: "payments/{paymentId}", database: DATABASE_ID },
+  async (event) => {
+    await handlePaymentCreated(
+      notificationAdapter,
+      event.params.paymentId,
+      event.data?.data(),
+    );
+  },
+);
+
+export const onMonthlyBillWritten = onDocumentWritten(
+  { document: "monthlyBills/{billId}", database: DATABASE_ID },
+  async (event) => {
+    await handleMonthlyBillChanged(
+      notificationAdapter,
+      event.params.billId,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onCustomerCreated = onDocumentCreated(
+  { document: "customers/{uid}", database: DATABASE_ID },
+  async (event) => {
+    await handleCustomerCreated(
+      notificationAdapter,
+      event.params.uid,
+      event.data?.data(),
+    );
+  },
+);
+
+export const onCustomerUpdated = onDocumentUpdated(
+  { document: "customers/{uid}", database: DATABASE_ID },
+  async (event) => {
+    await handleCustomerUpdated(
+      notificationAdapter,
+      event.params.uid,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onCustomerRiderAssignmentWritten = onDocumentWritten(
+  { document: "customerRiderAssignments/{assignmentId}", database: DATABASE_ID },
+  async (event) => {
+    await handleRiderAssignmentChanged(
+      notificationAdapter,
+      event.params.assignmentId,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onRiderCashHandoverWritten = onDocumentWritten(
+  { document: "riderCashHandovers/{handoverId}", database: DATABASE_ID },
+  async (event) => {
+    await handleCashHandoverChanged(
+      notificationAdapter,
+      event.params.handoverId,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onRiderUpdated = onDocumentUpdated(
+  { document: "riders/{uid}", database: DATABASE_ID },
+  async (event) => {
+    await handleRiderUpdated(
+      notificationAdapter,
+      event.params.uid,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
