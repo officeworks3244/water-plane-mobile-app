@@ -28,6 +28,7 @@ fun AquaOperationSnackbarHost(
 ) {
   val hostState = remember { SnackbarHostState() }
   var expandedMessage by remember { mutableStateOf<String?>(null) }
+  var expandedError by remember { mutableStateOf(false) }
 
   LaunchedEffect(message) {
     if (!message.isNullOrBlank()) {
@@ -38,7 +39,10 @@ fun AquaOperationSnackbarHost(
         withDismissAction = true,
         duration = if (needsView) SnackbarDuration.Indefinite else SnackbarDuration.Short,
       )
-      if (result == SnackbarResult.ActionPerformed) expandedMessage = message
+      if (result == SnackbarResult.ActionPerformed) {
+        expandedMessage = message
+        expandedError = isError
+      }
       onDismiss()
     }
   }
@@ -47,7 +51,7 @@ fun AquaOperationSnackbarHost(
   expandedMessage?.let { fullMessage ->
     AlertDialog(
       onDismissRequest = { expandedMessage = null },
-      title = { Text(if (isError) "Operation failed" else "Operation successful") },
+      title = { Text(if (expandedError) "Operation failed" else "Operation successful") },
       text = { Text(fullMessage) },
       confirmButton = {
         TextButton(onClick = { expandedMessage = null }) { Text("Close") }
