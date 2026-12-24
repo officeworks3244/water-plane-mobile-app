@@ -19,6 +19,7 @@ fun OpenStreetMapPicker(
   latitude: Double?,
   longitude: Double?,
   onLocationPicked: (Double, Double) -> Unit,
+  isInteractive: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
   AndroidView(
@@ -40,7 +41,7 @@ fun OpenStreetMapPicker(
             }
           }
         }, "AquaFlowMap")
-        loadDataWithBaseURL("https://aqua-flow-map.local/", mapHtml(latitude, longitude), "text/html", "UTF-8", null)
+        loadDataWithBaseURL("https://aqua-flow-map.local/", mapHtml(latitude, longitude, isInteractive), "text/html", "UTF-8", null)
       }
     },
     update = { webView ->
@@ -51,11 +52,12 @@ fun OpenStreetMapPicker(
   )
 }
 
-private fun mapHtml(latitude: Double?, longitude: Double?): String {
+private fun mapHtml(latitude: Double?, longitude: Double?, isInteractive: Boolean): String {
   val centerLat = latitude?.toString() ?: "30.3753"
   val centerLng = longitude?.toString() ?: "69.3451"
   val zoom = if (latitude != null && longitude != null) 16 else 5
   val marker = if (latitude != null && longitude != null) "window.setAquaFlowPin($centerLat,$centerLng);" else ""
+  val clickHandler = if (isInteractive) "map.on('click',function(e){window.setAquaFlowPin(e.latlng.lat,e.latlng.lng);if(window.AquaFlowMap)window.AquaFlowMap.picked(e.latlng.lat,e.latlng.lng);});" else ""
   return """
     <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -66,7 +68,7 @@ private fun mapHtml(latitude: Double?, longitude: Double?): String {
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
       let pin=null;
       window.setAquaFlowPin=function(lat,lng){if(lat===null||lng===null)return;const p=[lat,lng];if(!pin)pin=L.marker(p).addTo(map);else pin.setLatLng(p);map.setView(p,16);};
-      map.on('click',function(e){window.setAquaFlowPin(e.latlng.lat,e.latlng.lng);if(window.AquaFlowMap)window.AquaFlowMap.picked(e.latlng.lat,e.latlng.lng);});
+      $clickHandler
       $marker
     </script></body></html>
   """.trimIndent()
