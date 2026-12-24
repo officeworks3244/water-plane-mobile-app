@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.CustomBottomNavigation
@@ -137,6 +138,20 @@ fun CustomerPortalScreen(
   val subsUi by paymentsViewModel.submissionsState.collectAsStateWithLifecycle()
   val ledgerUi by paymentsViewModel.ledgerState.collectAsStateWithLifecycle()
   val payAction by paymentsViewModel.actionState.collectAsStateWithLifecycle()
+  val profileAction by userViewModel.actionState.collectAsStateWithLifecycle()
+  val operationMessage = profileAction.message ?: ordersAction.bannerMessage ?: payAction.bannerMessage ?: uiState.statusMessage
+  val operationIsError = when {
+    profileAction.message != null -> profileAction.isError
+    ordersAction.bannerMessage != null -> ordersAction.isError
+    payAction.bannerMessage != null -> payAction.isError
+    else -> uiState.isStatusError
+  }
+  val dismissOperationMessage: () -> Unit = when {
+    profileAction.message != null -> userViewModel::clearActionMessage
+    ordersAction.bannerMessage != null -> ordersViewModel::clearBanner
+    payAction.bannerMessage != null -> paymentsViewModel::clearBanner
+    else -> dashboardViewModel::dismissStatusMessage
+  }
 
   val bottleDoc = (bottleBalanceState as? UiState.Success)?.data
   val deliveries = (deliveriesState as? UiState.Success)?.data.orEmpty()
@@ -337,6 +352,13 @@ fun CustomerPortalScreen(
     Scaffold(
       modifier = Modifier.fillMaxSize(),
       containerColor = Color.Transparent,
+      snackbarHost = {
+        AquaOperationSnackbarHost(
+          message = operationMessage,
+          isError = operationIsError,
+          onDismiss = dismissOperationMessage,
+        )
+      },
       contentWindowInsets = WindowInsets(0),
       topBar = {
         Box(
@@ -376,7 +398,7 @@ fun CustomerPortalScreen(
           when (tab) {
             CustomerTab.HOME -> CustomerHomeDashboardContent(
               snapshot = snapshot,
-              statusMessage = uiState.statusMessage,
+              statusMessage = null,
               isStatusError = uiState.isStatusError,
               onDismissStatus = dashboardViewModel::dismissStatusMessage,
               onNavigateTab = dashboardViewModel::selectTab,
@@ -389,7 +411,7 @@ fun CustomerPortalScreen(
               savedAddresses = savedAddresses,
               activeOrder = activeOrder,
               isSubmitting = ordersAction.isSubmittingOrder,
-              bannerMessage = ordersAction.bannerMessage,
+              bannerMessage = null,
               isBannerError = ordersAction.isError,
               onDismissBanner = ordersViewModel::clearBanner,
               onSubmitOrder = { qty, dateIso, timeSlot, address, note ->
@@ -424,7 +446,7 @@ fun CustomerPortalScreen(
               submissionsState = subsUi,
               ledgerState = ledgerUi,
               isSubmitting = payAction.isSubmitting,
-              bannerMessage = payAction.bannerMessage,
+              bannerMessage = null,
               isBannerError = payAction.isError,
               onDismissBanner = paymentsViewModel::clearBanner,
               onSubmitDigitalPayment = paymentsViewModel::submitDigitalPayment,
