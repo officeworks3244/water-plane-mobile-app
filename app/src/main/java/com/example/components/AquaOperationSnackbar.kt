@@ -34,7 +34,7 @@ fun AquaOperationSnackbarHost(
     if (!message.isNullOrBlank()) {
       val needsView = message.length > 110
       val result = hostState.showSnackbar(
-        message = message,
+        message = (if (isError) "Failed: " else "Success: ") + message,
         actionLabel = if (needsView) "View" else null,
         withDismissAction = true,
         duration = if (needsView) SnackbarDuration.Indefinite else SnackbarDuration.Short,
