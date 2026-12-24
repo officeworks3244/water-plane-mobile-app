@@ -384,12 +384,9 @@ fun OwnerPaymentsConsoleContent(
         containerColor = Color.Transparent,
         snackbarHost = {
           AquaOperationSnackbarHost(
-            message = mergedBanner.bannerMessage,
-            isError = mergedBanner.isError,
-            onDismiss = {
-              viewModel.clearBanner()
-              operationsViewModel?.clearBanner()
-            },
+            message = actionState.bannerMessage,
+            isError = actionState.isError,
+            onDismiss = onDismissBanner,
           )
         },
         contentWindowInsets = WindowInsets(0),
