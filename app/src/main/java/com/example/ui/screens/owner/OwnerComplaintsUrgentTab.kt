@@ -56,6 +56,9 @@ fun OwnerComplaintsUrgentTabContent(
   highlightedItemId: String? = null,
 ) {
   val extended = AquaFlowThemeTokens.extended
+  val visibleUrgentRequests = remember(urgentRequests) {
+    urgentRequests.filterNot { it.status.equals("fulfilled", true) || it.status.equals("completed", true) || it.status.equals("delivered", true) }
+  }
   val customerMap = remember(customers) { customers.associateBy { it.uid } }
   val customerNames = remember(customers) { customers.associate { it.uid to it.fullName.ifBlank { it.email } } }
   val riderNames = remember(riders) { riders.associate { it.uid to it.fullName.ifBlank { it.email } } }
@@ -63,16 +66,16 @@ fun OwnerComplaintsUrgentTabContent(
   var assignUrgentTarget by remember { mutableStateOf<UrgentRequestDoc?>(null) }
   val listState = rememberLazyListState()
 
-  LaunchedEffect(highlightedItemId, urgentRequests, complaints) {
+  LaunchedEffect(highlightedItemId, visibleUrgentRequests, complaints) {
     val target = highlightedItemId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-    val urgIdx = urgentRequests.indexOfFirst { it.id == target }
+    val urgIdx = visibleUrgentRequests.indexOfFirst { it.id == target }
     if (urgIdx >= 0) {
       listState.animateScrollToItem(1 + urgIdx)
       return@LaunchedEffect
     }
     val cmpIdx = complaints.indexOfFirst { it.id == target }
     if (cmpIdx >= 0) {
-      val urgentSectionItems = 1 + if (urgentRequests.isEmpty()) 1 else urgentRequests.size
+      val urgentSectionItems = 1 + if (visibleUrgentRequests.isEmpty()) 1 else urgentRequests.size
       listState.animateScrollToItem(urgentSectionItems + 1 + cmpIdx)
     }
   }
@@ -94,7 +97,7 @@ fun OwnerComplaintsUrgentTabContent(
         shadowElevation = 1.dp,
       ) {
         Text(
-          text = "Urgent Water Requests (${urgentRequests.size})",
+          text = "Urgent Water Requests (${visibleUrgentRequests.size})",
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.onSurface,
@@ -108,7 +111,7 @@ fun OwnerComplaintsUrgentTabContent(
         AquaEmptyView(title = "No Urgent Requests", subtitle = "Customer urgent bottle requests will appear here.")
       }
     } else {
-      items(urgentRequests, key = { "urg_${it.id}" }) { req ->
+      items(visibleUrgentRequests, key = { "urg_${it.id}" }) { req ->
         val assigned = req.riderId?.let { riderNames[it] } ?: "Unassigned"
         val custDoc = customerMap[req.customerId]
         val isHighlighted = !highlightedItemId.isNullOrBlank() && req.id == highlightedItemId
