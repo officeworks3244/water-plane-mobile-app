@@ -131,13 +131,13 @@ data class OrderDoc(
   val deliveryAddress: String? = null,
   val deliveryArea: String? = null,
   val deliveryLandmark: String? = null,
-  val deliveryLatitude: Double? = null,
-  val deliveryLongitude: Double? = null,
   val deliveryDate: String? = null,
   val previousDeliveryNote: String? = null,
   val status: String = "pending",
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
+  val deliveryLatitude: Double? = null,
+  val deliveryLongitude: Double? = null,
 )
 
 @Keep
@@ -169,6 +169,8 @@ data class DeliveryDoc(
   val status: String = "scheduled",
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
+  val deliveryLatitude: Double? = null,
+  val deliveryLongitude: Double? = null,
 )
 
 @Keep
