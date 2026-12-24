@@ -32,6 +32,8 @@ interface CustomerOrdersRepository {
     customerDisplayName: String,
     deliveryArea: String,
     deliveryLandmark: String,
+    deliveryLatitude: Double?,
+    deliveryLongitude: Double?,
     formattedNotes: String?,
   ): Result<String>
   suspend fun cancelPendingOrder(orderId: String): Result<Unit>
@@ -114,6 +116,8 @@ class FirestoreCustomerOrdersRepository(
     customerDisplayName: String,
     deliveryArea: String,
     deliveryLandmark: String,
+    deliveryLatitude: Double?,
+    deliveryLongitude: Double?,
     formattedNotes: String?,
   ): Result<String> {
     var path = FirestoreCollections.ORDERS
@@ -142,6 +146,8 @@ class FirestoreCustomerOrdersRepository(
         "customerDisplayName" to cleanName,
         "deliveryArea" to cleanArea,
         "deliveryLandmark" to cleanLandmark,
+        "deliveryLatitude" to deliveryLatitude,
+        "deliveryLongitude" to deliveryLongitude,
         "status" to "pending",
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
