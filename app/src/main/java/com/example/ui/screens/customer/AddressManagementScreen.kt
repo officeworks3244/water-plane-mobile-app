@@ -72,6 +72,7 @@ import com.example.R
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaEmptyView
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaNoticeBanner
 import com.example.components.OpenStreetMapPicker
 import com.example.components.AquaPrimaryButton
@@ -290,14 +291,6 @@ fun AddressManagementScreen(
         title = localizedString(R.string.addresses_rules_note_title),
         message = localizedString(R.string.addresses_rules_note_body),
       )
-
-      if (!actionMessage.isNullOrBlank()) {
-        ProfileStatusBanner(
-          message = actionMessage,
-          isError = isActionError,
-          onDismiss = onDismissMessage,
-        )
-      }
 
       if (showEditor) {
         SectionCard(
@@ -545,6 +538,12 @@ fun AddressManagementScreen(
       }
       Spacer(modifier = Modifier.height(12.dp))
     }
+      AquaOperationSnackbarHost(
+        message = actionMessage,
+        isError = isActionError,
+        onDismiss = onDismissMessage,
+        modifier = Modifier.align(Alignment.BottomCenter),
+      )
     }
   }
 }
