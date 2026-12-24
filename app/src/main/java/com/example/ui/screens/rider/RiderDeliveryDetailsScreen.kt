@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.components.OpenStreetMapPicker
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackButton
 import com.example.components.AquaBackdropVariant
@@ -221,6 +222,15 @@ fun RiderDeliveryDetailsScreen(
               color = MaterialTheme.colorScheme.onSurface,
             )
             DetailInfoRow(Icons.Outlined.LocationOn, strings.riderAddressLabel, item.deliveryAddress)
+            if (item.latitude != null && item.longitude != null) {
+              Text("Customer delivery location", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+              OpenStreetMapPicker(
+                latitude = item.latitude,
+                longitude = item.longitude,
+                onLocationPicked = { _, _ -> },
+                modifier = Modifier.testTag("rider_customer_location_map"),
+              )
+            }
             DetailInfoRow(Icons.Outlined.LocalShipping, strings.riderAreaLabel, item.area)
             if (item.landmark.isNotBlank()) {
               DetailInfoRow(Icons.Outlined.Place, strings.riderLandmarkLabel, item.landmark)
