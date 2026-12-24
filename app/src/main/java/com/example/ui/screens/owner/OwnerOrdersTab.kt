@@ -248,7 +248,7 @@ fun OwnerOrdersTabContent(
           Text("Landmark: " + order.deliveryLandmark.orEmpty().ifBlank { "Not specified" })
           Text("Customer note: " + order.notes.orEmpty().ifBlank { "None" })
           Text("Previous delivery note: " + order.previousDeliveryNote.orEmpty().ifBlank { "None" })
-          linkedDel?.let { delivery ->
+          delByOrder[order.id]?.let { delivery ->
             Text("Delivery status: " + delivery.status)
             Text("Actually delivered: " + delivery.bottlesDelivered)
             Text("Empty bottles collected: " + delivery.emptiesCollected)
