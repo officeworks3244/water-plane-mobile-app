@@ -157,6 +157,8 @@ data class DeliveryDoc(
   val deliveryAddress: String? = null,
   val deliveryArea: String? = null,
   val deliveryLandmark: String? = null,
+  val deliveryLatitude: Double? = null,
+  val deliveryLongitude: Double? = null,
   val deliveryDate: String? = null,
   val previousDeliveryNote: String? = null,
   val deliveryNote: String? = null,
