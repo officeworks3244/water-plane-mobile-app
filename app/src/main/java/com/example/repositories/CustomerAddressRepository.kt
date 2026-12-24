@@ -47,6 +47,8 @@ class FirestoreCustomerAddressRepository(
           addressLine = line,
           area = area,
           landmark = landmark,
+          latitude = doc.getDouble("latitude"),
+          longitude = doc.getDouble("longitude"),
           isDefault = doc.getBoolean("isDefault") ?: false,
         )
       }
@@ -86,6 +88,8 @@ class FirestoreCustomerAddressRepository(
       "addressLine" to address.addressLine.trim().take(160),
       "area" to address.area.trim().take(80),
       "landmark" to address.landmark.trim().take(100),
+      "latitude" to address.latitude,
+      "longitude" to address.longitude,
       "isDefault" to true,
       "updatedAt" to FieldValue.serverTimestamp(),
     )
@@ -114,6 +118,8 @@ class FirestoreCustomerAddressRepository(
       "addressLine" to address.addressLine.trim().take(160),
       "area" to address.area.trim().take(80),
       "landmark" to address.landmark.trim().take(100),
+      "latitude" to address.latitude,
+      "longitude" to address.longitude,
       "isDefault" to false,
       "createdAt" to FieldValue.serverTimestamp(),
       "updatedAt" to FieldValue.serverTimestamp(),
