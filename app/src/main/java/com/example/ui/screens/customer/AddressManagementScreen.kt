@@ -318,6 +318,12 @@ fun AddressManagementScreen(
                 testTag = "addr_manual_entry_button",
               )
             }
+            if (locationMode == "manual") {
+              TextButton(
+                onClick = { locationMode = "map" },
+                modifier = Modifier.fillMaxWidth().testTag("addr_choose_on_map_button"),
+              ) { Text("Or choose exact location on map") }
+            }
             if (locationMode == "map") {
               Text("Select the delivery point on the map. Street and area will be filled where map data is available.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               OpenStreetMapPicker(
