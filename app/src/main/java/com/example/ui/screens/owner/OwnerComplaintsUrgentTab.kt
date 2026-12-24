@@ -75,7 +75,7 @@ fun OwnerComplaintsUrgentTabContent(
     }
     val cmpIdx = complaints.indexOfFirst { it.id == target }
     if (cmpIdx >= 0) {
-      val urgentSectionItems = 1 + if (visibleUrgentRequests.isEmpty()) 1 else urgentRequests.size
+      val urgentSectionItems = 1 + if (visibleUrgentRequests.isEmpty()) 1 else visibleUrgentRequests.size
       listState.animateScrollToItem(urgentSectionItems + 1 + cmpIdx)
     }
   }
