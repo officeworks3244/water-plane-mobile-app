@@ -55,6 +55,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,7 +80,6 @@ import com.example.components.AquaPrimaryButton
 import com.example.components.AquaSecondaryButton
 import com.example.components.AquaTextField
 import com.example.components.CustomerPageHeader
-import com.example.components.ProfileStatusBanner
 import com.example.components.SectionCard
 import com.example.components.adaptiveHorizontalPadding
 import com.example.localization.LocalAppLanguage
@@ -113,6 +113,7 @@ fun AddressManagementScreen(
   var longitude by rememberSaveable { mutableStateOf<Double?>(null) }
   var isResolvingLocation by rememberSaveable { mutableStateOf(false) }
   var locationError by rememberSaveable { mutableStateOf<String?>(null) }
+  var retryLocationAfterPermission by rememberSaveable { mutableStateOf(false) }
 
   var showEditor by rememberSaveable { mutableStateOf(false) }
   var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -157,7 +158,7 @@ fun AddressManagementScreen(
 
   val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
     if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
-      requestCurrentLocation()
+      retryLocationAfterPermission = true
     } else {
       locationError = "Location permission denied. Please use Manual Entry."
     }
@@ -190,6 +191,13 @@ fun AddressManagementScreen(
       } finally {
         isResolvingLocation = false
       }
+    }
+  }
+
+  LaunchedEffect(retryLocationAfterPermission) {
+    if (retryLocationAfterPermission) {
+      retryLocationAfterPermission = false
+      requestCurrentLocation()
     }
   }
 
