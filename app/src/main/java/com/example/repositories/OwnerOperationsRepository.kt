@@ -437,6 +437,8 @@ class FirestoreOwnerOperationsRepository(
             "deliveryAddress" to order.deliveryAddress.orEmpty(),
             "deliveryArea" to order.deliveryArea.orEmpty(),
             "deliveryLandmark" to order.deliveryLandmark.orEmpty(),
+            "deliveryLatitude" to order.deliveryLatitude,
+            "deliveryLongitude" to order.deliveryLongitude,
             "deliveryDate" to (order.deliveryDate ?: formatDateOnly(System.currentTimeMillis())),
             "status" to "scheduled",
             "createdAt" to FieldValue.serverTimestamp(),
