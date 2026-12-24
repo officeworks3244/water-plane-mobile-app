@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaEmptyView
@@ -136,13 +137,12 @@ fun UrgentWaterRequestScreen(
         onBack = onBack,
       )
 
-      if (!bannerMessage.isNullOrBlank()) {
-        ProfileStatusBanner(
-          message = bannerMessage,
-          isError = isBannerError,
-          onDismiss = onDismissBanner,
-        )
-      }
+      AquaOperationSnackbarHost(
+        message = bannerMessage,
+        isError = isBannerError,
+        onDismiss = onDismissBanner,
+        modifier = Modifier.fillMaxWidth(),
+      )
 
       AquaPrimaryButton(
         text = if (showRequestForm) "Urgent Request Form Open" else "Request Urgent Water",
