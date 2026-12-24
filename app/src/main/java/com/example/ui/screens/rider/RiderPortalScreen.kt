@@ -254,6 +254,13 @@ fun RiderPortalScreen(
     Scaffold(
       modifier = Modifier.fillMaxSize(),
       containerColor = Color.Transparent,
+      snackbarHost = {
+        AquaOperationSnackbarHost(
+          message = actionState.bannerMessage,
+          isError = actionState.isError,
+          onDismiss = viewModel::clearBanner,
+        )
+      },
       contentWindowInsets = WindowInsets(0, 0, 0, 0),
       topBar = {
         Surface(
