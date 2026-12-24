@@ -154,6 +154,14 @@ fun AddressManagementScreen(
     }
   }
 
+  val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+    if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+      requestCurrentLocation()
+    } else {
+      locationError = "Location permission denied. Please use Manual Entry."
+    }
+  }
+
   fun requestCurrentLocation() {
     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -181,14 +189,6 @@ fun AddressManagementScreen(
       } finally {
         isResolvingLocation = false
       }
-    }
-  }
-
-  val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-    if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
-      requestCurrentLocation()
-    } else {
-      locationError = "Location permission denied. Please use Manual Entry."
     }
   }
 
