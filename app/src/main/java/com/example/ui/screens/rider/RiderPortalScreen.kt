@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaBrandMark
@@ -358,7 +359,7 @@ fun RiderPortalScreen(
           isUpdatingDuty = actionState.isUpdatingDuty,
           dutyStartTimeMillis = actionState.dutyStartTimeMillis,
           dutyEndTimeMillis = actionState.dutyEndTimeMillis,
-          bannerMessage = actionState.bannerMessage,
+          bannerMessage = null,
           isBannerError = actionState.isError,
           onDismissBanner = viewModel::clearBanner,
           onStartDuty = startDutyWithPermissionCheck,
