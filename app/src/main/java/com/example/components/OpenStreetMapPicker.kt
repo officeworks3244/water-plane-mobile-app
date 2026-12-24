@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.viewinterop.AndroidView
 
 /** In-app OpenStreetMap picker. Taps return coordinates to Compose. */
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun OpenStreetMapPicker(
   latitude: Double?,
@@ -23,8 +24,8 @@ fun OpenStreetMapPicker(
   AndroidView(
     modifier = modifier.fillMaxWidth().height(260.dp),
     factory = { context ->
-      @SuppressLint("SetJavaScriptEnabled")
       WebView(context).apply {
+        val hostView = this
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.allowFileAccess = false
@@ -35,7 +36,7 @@ fun OpenStreetMapPicker(
           @JavascriptInterface
           fun picked(lat: Double, lng: Double) {
             if (lat.isFinite() && lng.isFinite() && lat in -90.0..90.0 && lng in -180.0..180.0) {
-              post { onLocationPicked(lat, lng) }
+              hostView.post { onLocationPicked(lat, lng) }
             }
           }
         }, "AquaFlowMap")
