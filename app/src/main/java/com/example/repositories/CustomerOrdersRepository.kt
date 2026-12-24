@@ -146,12 +146,12 @@ class FirestoreCustomerOrdersRepository(
         "customerDisplayName" to cleanName,
         "deliveryArea" to cleanArea,
         "deliveryLandmark" to cleanLandmark,
-        "deliveryLatitude" to deliveryLatitude,
-        "deliveryLongitude" to deliveryLongitude,
         "status" to "pending",
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
       )
+      deliveryLatitude?.let { payload["deliveryLatitude"] = it }
+      deliveryLongitude?.let { payload["deliveryLongitude"] = it }
       if (cleanNotes != null) {
         payload["notes"] = cleanNotes
       }
