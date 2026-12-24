@@ -140,8 +140,7 @@ fun AddressManagementScreen(
         Geocoder(context, Locale.getDefault()).getFromLocation(lat, lng, 1)?.firstOrNull()
       }
       if (result != null) {
-        val street = listOfNotNull(result.thoroughfare, result.subThoroughfare).distinct().joinToString(" ")
-        addressLine = street.ifBlank { result.getAddressLine(0).orEmpty().substringBefore(",") }
+        addressLine = result.thoroughfare.orEmpty()
         area = listOfNotNull(result.subLocality, result.locality, result.subAdminArea).firstOrNull { it.isNotBlank() }.orEmpty()
         if (area.isBlank()) area = result.adminArea.orEmpty()
         addressErr = null
@@ -349,6 +348,11 @@ fun AddressManagementScreen(
               placeholder = localizedString(R.string.addresses_label_placeholder),
               leadingIcon = Icons.Outlined.Label,
               testTag = "addr_label_input",
+            )
+            Text(
+              text = "House, plot, street number and floor details must be entered manually.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             AquaTextField(
               label = localizedString(R.string.reg_street_label),
