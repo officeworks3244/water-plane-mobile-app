@@ -22,7 +22,7 @@ fun OpenStreetMapPicker(
   onLocationPicked: (Double, Double) -> Unit,
   isInteractive: Boolean = true,
   modifier: Modifier = Modifier,
- ) {
+) {
   val latestOnLocationPicked = rememberUpdatedState(onLocationPicked)
   AndroidView(
     modifier = modifier.fillMaxWidth().height(260.dp),
