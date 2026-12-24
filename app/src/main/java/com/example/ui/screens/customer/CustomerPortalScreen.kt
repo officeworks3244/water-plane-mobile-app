@@ -381,6 +381,7 @@ fun CustomerPortalScreen(
               onDismissStatus = dashboardViewModel::dismissStatusMessage,
               onNavigateTab = dashboardViewModel::selectTab,
               onOpenComplaint = dashboardViewModel::openComplaintDialog,
+              onOpenUrgentRequest = onOpenUrgentRequest,
             )
             CustomerTab.ORDERS -> CustomerOrdersHubScreen(
               isAuthenticated = true,
