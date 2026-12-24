@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaEmptyView
@@ -381,6 +382,16 @@ fun OwnerPaymentsConsoleContent(
       Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        snackbarHost = {
+          AquaOperationSnackbarHost(
+            message = mergedBanner.bannerMessage,
+            isError = mergedBanner.isError,
+            onDismiss = {
+              viewModel.clearBanner()
+              operationsViewModel?.clearBanner()
+            },
+          )
+        },
         contentWindowInsets = WindowInsets(0),
         topBar = {
           // Opaque crisp top header & navigation strip so text never overlaps artwork splashes
@@ -542,18 +553,6 @@ fun OwnerPaymentsConsoleContent(
                   .testTag("owner_suspended_banner"),
               )
             } else {
-          if (actionState.bannerMessage != null) {
-            Box(modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 6.dp)) {
-              AquaNoticeBanner(
-                kind = if (actionState.isError) AuthNoticeKind.WARNING else AuthNoticeKind.INFO,
-                title = if (actionState.isError) strings.ownerActionNeededTitle else strings.ownerUpdatedTitle,
-                message = actionState.bannerMessage,
-                onDismiss = onDismissBanner,
-                testTag = "owner_action_banner",
-              )
-            }
-          }
-
           if (dataLoadState is OwnerDataLoadState.Error) {
             Box(modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 6.dp)) {
               Surface(
