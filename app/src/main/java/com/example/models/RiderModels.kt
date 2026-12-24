@@ -171,8 +171,6 @@ data class RiderDeliveryItem(
   val deliveryAddress: String,
   val area: String,
   val landmark: String,
-  val latitude: Double?,
-  val longitude: Double?,
   val deliveryDate: String,
   val requestedQuantity: Long,
   val bottlesDelivered: Long,
@@ -188,6 +186,8 @@ data class RiderDeliveryItem(
   val deliveredAtMillis: Long?,
   val status: RiderDeliveryStatus,
   val updatedAtMillis: Long,
+  val latitude: Double? = null,
+  val longitude: Double? = null,
 ) {
   val exchangeSummary: BottleExchangeSummary
     get() = BottleExchangeSummary.calculate(bottlesDelivered, emptiesCollected)
