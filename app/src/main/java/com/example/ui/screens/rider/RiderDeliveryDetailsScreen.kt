@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.components.OpenStreetMapPicker
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackButton
 import com.example.components.AquaBackdropVariant
@@ -193,15 +195,12 @@ fun RiderDeliveryDetailsScreen(
             .padding(horizontal = horizontalPadding, vertical = 8.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-        if (bannerMessage != null) {
-          AquaNoticeBanner(
-            kind = if (isBannerError) AuthNoticeKind.WARNING else AuthNoticeKind.INFO,
-            title = if (isBannerError) strings.ownerActionNeededTitle else strings.ownerUpdatedTitle,
-            message = bannerMessage,
-            onDismiss = onDismissBanner,
-            testTag = "rider_details_banner",
-          )
-        }
+        AquaOperationSnackbarHost(
+          message = bannerMessage,
+          isError = isBannerError,
+          onDismiss = onDismissBanner,
+          modifier = Modifier.fillMaxWidth(),
+        )
 
         // Stop information card — strictly NO customer phone, email, bottle rate, or financial balance
         Surface(
@@ -221,6 +220,16 @@ fun RiderDeliveryDetailsScreen(
               color = MaterialTheme.colorScheme.onSurface,
             )
             DetailInfoRow(Icons.Outlined.LocationOn, strings.riderAddressLabel, item.deliveryAddress)
+            if (item.latitude != null && item.longitude != null) {
+              Text("Customer delivery location", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+              OpenStreetMapPicker(
+                latitude = item.latitude,
+                longitude = item.longitude,
+                onLocationPicked = { _, _ -> },
+                isInteractive = false,
+                modifier = Modifier.testTag("rider_customer_location_map"),
+              )
+            }
             DetailInfoRow(Icons.Outlined.LocalShipping, strings.riderAreaLabel, item.area)
             if (item.landmark.isNotBlank()) {
               DetailInfoRow(Icons.Outlined.Place, strings.riderLandmarkLabel, item.landmark)

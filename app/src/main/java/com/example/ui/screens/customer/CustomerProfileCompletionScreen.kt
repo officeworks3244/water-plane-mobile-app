@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaNoticeBanner
@@ -50,7 +51,6 @@ import com.example.components.CustomerPageHeader
 import com.example.components.DailyBottleQuantityPicker
 import com.example.components.DeliveryPlanSelector
 import com.example.components.DeliveryTimeSlotSelector
-import com.example.components.ProfileStatusBanner
 import com.example.components.ReadOnlyAccountRow
 import com.example.components.SectionCard
 import com.example.components.adaptiveHorizontalPadding
@@ -177,13 +177,12 @@ fun CustomerProfileCompletionScreen(
         modifier = Modifier.fillMaxWidth().height(8.dp),
       )
 
-      if (!actionMessage.isNullOrBlank()) {
-        ProfileStatusBanner(
-          message = actionMessage,
-          isError = isActionError,
-          onDismiss = onDismissMessage,
-        )
-      }
+      AquaOperationSnackbarHost(
+        message = actionMessage,
+        isError = isActionError,
+        onDismiss = onDismissMessage,
+        modifier = Modifier.fillMaxWidth(),
+      )
 
       if (currentStep == 0) SectionCard(
         title = localizedString(R.string.complete_profile_verified_email),

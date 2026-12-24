@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.SupportAgent
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.components.AquaNoticeBanner
+import com.example.components.AquaPrimaryButton
 import com.example.components.BottleBalanceCard
 import com.example.components.DeliveryStatusCard
 import com.example.components.PaymentSummaryCard
@@ -56,6 +58,7 @@ fun CustomerHomeDashboardContent(
   onDismissStatus: () -> Unit,
   onNavigateTab: (CustomerTab) -> Unit,
   onOpenComplaint: () -> Unit,
+  onOpenUrgentRequest: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val extended = AquaFlowThemeTokens.extended
@@ -84,6 +87,16 @@ fun CustomerHomeDashboardContent(
       }
     }
 
+    // Primary bottle-order action stays visible at the top of the dashboard.
+    item {
+      AquaPrimaryButton(
+        text = localizedString(R.string.action_order_water),
+        onClick = { onNavigateTab(CustomerTab.ORDERS) },
+        leadingIcon = Icons.Outlined.WaterDrop,
+        modifier = Modifier.fillMaxWidth().testTag("dashboard_place_order_button"),
+      )
+    }
+
     // 1. Main Today's Delivery Card
     item {
       DeliveryStatusCard(
@@ -102,14 +115,14 @@ fun CustomerHomeDashboardContent(
           horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           QuickActionCard(
-            title = localizedString(R.string.action_order_water),
-            subtitle = localizedString(R.string.action_order_water_sub),
-            icon = Icons.Outlined.WaterDrop,
-            iconTint = MaterialTheme.colorScheme.primary,
-            iconBackground = MaterialTheme.colorScheme.primaryContainer,
-            onClick = { onNavigateTab(CustomerTab.ORDERS) },
+            title = "Urgent Water Request",
+            subtitle = "Request bottles on priority",
+            icon = Icons.Outlined.Bolt,
+            iconTint = extended.warning,
+            iconBackground = extended.warningContainer,
+            onClick = onOpenUrgentRequest,
             modifier = Modifier.weight(1f),
-            testTag = "quick_action_order_water",
+            testTag = "quick_action_urgent_request",
           )
           QuickActionCard(
             title = localizedString(R.string.action_payment_bills),

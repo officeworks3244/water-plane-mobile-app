@@ -43,6 +43,8 @@ data class DeliveryAddress(
   val area: String = "",
   val landmark: String = "",
   val isDefault: Boolean = true,
+  val latitude: Double? = null,
+  val longitude: Double? = null,
 ) {
   fun displaySummary(): String = DeliveryAddressCodec.formatForFirestore(
     streetHouseNumber = streetHouseNumber,

@@ -1,5 +1,20 @@
 package com.example.ui.screens.customer
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Geocoder
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +55,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,12 +73,13 @@ import com.example.R
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaEmptyView
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaNoticeBanner
+import com.example.components.OpenStreetMapPicker
 import com.example.components.AquaPrimaryButton
 import com.example.components.AquaSecondaryButton
 import com.example.components.AquaTextField
 import com.example.components.CustomerPageHeader
-import com.example.components.ProfileStatusBanner
 import com.example.components.SectionCard
 import com.example.components.adaptiveHorizontalPadding
 import com.example.localization.LocalAppLanguage
@@ -88,6 +106,14 @@ fun AddressManagementScreen(
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
   val focusManager = LocalFocusManager.current
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val scope = rememberCoroutineScope()
+  var locationMode by rememberSaveable { mutableStateOf("manual") }
+  var latitude by rememberSaveable { mutableStateOf<Double?>(null) }
+  var longitude by rememberSaveable { mutableStateOf<Double?>(null) }
+  var isResolvingLocation by rememberSaveable { mutableStateOf(false) }
+  var locationError by rememberSaveable { mutableStateOf<String?>(null) }
+  var retryLocationAfterPermission by rememberSaveable { mutableStateOf(false) }
 
   var showEditor by rememberSaveable { mutableStateOf(false) }
   var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -103,6 +129,77 @@ fun AddressManagementScreen(
   var areaErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var landmarkErr by rememberSaveable { mutableStateOf<Int?>(null) }
 
+  suspend fun applySelectedLocation(lat: Double, lng: Double) {
+    latitude = lat
+    longitude = lng
+    isResolvingLocation = true
+    locationError = null
+    try {
+      val result = withContext(Dispatchers.IO) {
+        @Suppress("DEPRECATION")
+        Geocoder(context, Locale.getDefault()).getFromLocation(lat, lng, 1)?.firstOrNull()
+      }
+      if (result != null) {
+        addressLine = result.thoroughfare.orEmpty()
+        area = listOfNotNull(result.subLocality, result.locality, result.subAdminArea).firstOrNull { it.isNotBlank() }.orEmpty()
+        if (area.isBlank()) area = result.adminArea.orEmpty()
+        addressErr = null
+        areaErr = null
+      } else {
+        locationError = "Map pin selected. Please enter street and area manually if they are not filled."
+      }
+    } catch (_: Exception) {
+      locationError = "Location selected. Please enter street and area manually if needed."
+    } finally {
+      isResolvingLocation = false
+    }
+  }
+
+  val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+    if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+      retryLocationAfterPermission = true
+    } else {
+      locationError = "Location permission denied. Please use Manual Entry."
+    }
+  }
+
+  fun requestCurrentLocation() {
+    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (!fine && !coarse) {
+      locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+      return
+    }
+    scope.launch {
+      isResolvingLocation = true
+      locationError = null
+      try {
+        val location = LocationServices.getFusedLocationProviderClient(context).getCurrentLocation(
+          if (fine) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+          CancellationTokenSource().token,
+        ).await()
+        if (location == null) locationError = "Current location is unavailable. Enable GPS or choose a point on the map."
+        else {
+          locationMode = "map"
+          applySelectedLocation(location.latitude, location.longitude)
+        }
+      } catch (_: SecurityException) {
+        locationError = "Location permission is required. You can use Manual Entry instead."
+      } catch (_: Exception) {
+        locationError = "Could not get current location. Please try again or use Manual Entry."
+      } finally {
+        isResolvingLocation = false
+      }
+    }
+  }
+
+  LaunchedEffect(retryLocationAfterPermission) {
+    if (retryLocationAfterPermission) {
+      retryLocationAfterPermission = false
+      requestCurrentLocation()
+    }
+  }
+
   fun startAdd() {
     editingId = null
     label = if (addresses.isEmpty()) strings.addressHomeDefaultLabel else strings.addressSecondaryLabel
@@ -110,6 +207,10 @@ fun AddressManagementScreen(
     addressLine = ""
     area = ""
     landmark = ""
+    latitude = null
+    longitude = null
+    locationMode = "manual"
+    locationError = null
     setAsDefault = true
     streetErr = null
     addressErr = null
@@ -125,6 +226,10 @@ fun AddressManagementScreen(
     addressLine = address.addressLine
     area = address.area
     landmark = address.landmark
+    latitude = address.latitude
+    longitude = address.longitude
+    locationMode = if (address.latitude != null && address.longitude != null) "map" else "manual"
+    locationError = null
     setAsDefault = address.isDefault
     streetErr = null
     addressErr = null
@@ -149,6 +254,8 @@ fun AddressManagementScreen(
         addressLine = addressLine.trim(),
         area = area.trim(),
         landmark = landmark.trim(),
+        latitude = latitude,
+        longitude = longitude,
         isDefault = setAsDefault,
       )
       onSaveAddress(updated, setAsDefault)
@@ -192,20 +299,48 @@ fun AddressManagementScreen(
         message = localizedString(R.string.addresses_rules_note_body),
       )
 
-      if (!actionMessage.isNullOrBlank()) {
-        ProfileStatusBanner(
-          message = actionMessage,
-          isError = isActionError,
-          onDismiss = onDismissMessage,
-        )
-      }
-
       if (showEditor) {
         SectionCard(
           title = if (editingId == null) localizedString(R.string.addresses_add_cta) else strings.addressesEditTitle,
           icon = Icons.Outlined.EditLocationAlt,
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+              AquaPrimaryButton(
+                text = "Current Location",
+                onClick = { requestCurrentLocation() },
+                isLoading = isResolvingLocation,
+                modifier = Modifier.weight(1f),
+                testTag = "addr_current_location_button",
+              )
+              AquaSecondaryButton(
+                text = "Manual Entry",
+                onClick = {
+                  locationMode = "manual"
+                  latitude = null
+                  longitude = null
+                  locationError = null
+                },
+                modifier = Modifier.weight(1f),
+                testTag = "addr_manual_entry_button",
+              )
+            }
+            if (locationMode == "manual") {
+              TextButton(
+                onClick = { locationMode = "map" },
+                modifier = Modifier.fillMaxWidth().testTag("addr_choose_on_map_button"),
+              ) { Text("Or choose exact location on map") }
+            }
+            if (locationMode == "map") {
+              Text("Select the delivery point on the map. Street and area will be filled where map data is available.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              OpenStreetMapPicker(
+                latitude = latitude,
+                longitude = longitude,
+                onLocationPicked = { lat, lng -> scope.launch { applySelectedLocation(lat, lng) } },
+                modifier = Modifier.testTag("addr_location_map"),
+              )
+            }
+            locationError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             AquaTextField(
               label = localizedString(R.string.addresses_label_field),
               value = label,
@@ -213,6 +348,11 @@ fun AddressManagementScreen(
               placeholder = localizedString(R.string.addresses_label_placeholder),
               leadingIcon = Icons.Outlined.Label,
               testTag = "addr_label_input",
+            )
+            Text(
+              text = "House, plot, street number and floor details must be entered manually.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             AquaTextField(
               label = localizedString(R.string.reg_street_label),
@@ -416,6 +556,12 @@ fun AddressManagementScreen(
       }
       Spacer(modifier = Modifier.height(12.dp))
     }
+      AquaOperationSnackbarHost(
+        message = actionMessage,
+        isError = isActionError,
+        onDismiss = onDismissMessage,
+        modifier = Modifier.align(Alignment.BottomCenter),
+      )
     }
   }
 }

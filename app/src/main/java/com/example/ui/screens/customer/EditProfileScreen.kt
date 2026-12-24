@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -36,13 +37,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaNoticeBanner
 import com.example.components.AquaPrimaryButton
 import com.example.components.AquaTextField
 import com.example.components.CustomerPageHeader
-import com.example.components.ProfileStatusBanner
 import com.example.components.ReadOnlyAccountRow
 import com.example.components.SectionCard
 import com.example.components.adaptiveHorizontalPadding
@@ -143,13 +144,12 @@ fun EditProfileScreen(
         onBack = onBack,
       )
 
-      if (!actionMessage.isNullOrBlank()) {
-        ProfileStatusBanner(
-          message = actionMessage,
-          isError = isActionError,
-          onDismiss = onDismissMessage,
-        )
-      }
+      AquaOperationSnackbarHost(
+        message = actionMessage,
+        isError = isActionError,
+        onDismiss = onDismissMessage,
+        modifier = Modifier.fillMaxWidth(),
+      )
 
       SectionCard(
         title = localizedString(R.string.profile_section_personal),

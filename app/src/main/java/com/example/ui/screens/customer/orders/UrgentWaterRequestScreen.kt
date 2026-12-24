@@ -36,13 +36,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaEmptyView
 import com.example.components.AquaErrorView
 import com.example.components.AquaLoadingView
-import com.example.components.AquaNoticeBanner
 import com.example.components.AquaPrimaryButton
+import com.example.components.AquaSecondaryButton
 import com.example.components.AquaTextField
 import com.example.components.CustomerPageHeader
 import com.example.components.DeliveryTimeSlotSelector
@@ -51,7 +52,6 @@ import com.example.components.SavedAddressPicker
 import com.example.components.SectionCard
 import com.example.components.UrgentRequestCard
 import com.example.components.adaptiveHorizontalPadding
-import com.example.models.AuthNoticeKind
 import com.example.models.DeliveryAddress
 import com.example.models.DeliveryTimeSlot
 import com.example.models.UiState
@@ -84,6 +84,7 @@ fun UrgentWaterRequestScreen(
   var reasonText by rememberSaveable { mutableStateOf("") }
   var qtyErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var reasonErr by rememberSaveable { mutableStateOf<Int?>(null) }
+  var showRequestForm by rememberSaveable { mutableStateOf(false) }
 
   val activeAddress = savedAddresses.firstOrNull { it.id == selectedAddressId }
     ?: savedAddresses.firstOrNull { it.isDefault }
@@ -136,21 +137,21 @@ fun UrgentWaterRequestScreen(
         onBack = onBack,
       )
 
-      AquaNoticeBanner(
-        kind = AuthNoticeKind.PENDING_INTEGRATION,
-        title = stringResource(R.string.urgent_notice_title),
-        message = stringResource(R.string.urgent_notice_body),
+      AquaOperationSnackbarHost(
+        message = bannerMessage,
+        isError = isBannerError,
+        onDismiss = onDismissBanner,
+        modifier = Modifier.fillMaxWidth(),
       )
 
-      if (!bannerMessage.isNullOrBlank()) {
-        ProfileStatusBanner(
-          message = bannerMessage,
-          isError = isBannerError,
-          onDismiss = onDismissBanner,
-        )
-      }
+      AquaPrimaryButton(
+        text = if (showRequestForm) "Urgent Request Form Open" else "Request Urgent Water",
+        onClick = { showRequestForm = !showRequestForm },
+        leadingIcon = Icons.Outlined.Bolt,
+        testTag = "urgent_open_form_button",
+      )
 
-      SectionCard(
+      if (showRequestForm) SectionCard(
         title = "Request Details",
         icon = Icons.Outlined.Bolt,
       ) {
@@ -219,6 +220,11 @@ fun UrgentWaterRequestScreen(
             isLoading = isSubmitting,
             leadingIcon = Icons.Outlined.Bolt,
             testTag = "urgent_submit_button",
+          )
+          AquaSecondaryButton(
+            text = "Cancel",
+            onClick = { showRequestForm = false },
+            testTag = "urgent_cancel_form_button",
           )
         }
       }

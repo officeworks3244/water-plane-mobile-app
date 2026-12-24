@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ fun OwnerOrdersTabContent(
   val today = remember { formatDateOnly(System.currentTimeMillis()) }
   var filter by rememberSaveable { mutableStateOf("all") }
   var assignTarget by remember { mutableStateOf<OrderDoc?>(null) }
+  var detailsTarget by remember { mutableStateOf<OrderDoc?>(null) }
 
   val riderNames = remember(riders) { riders.associate { it.uid to it.fullName.ifBlank { it.email } } }
   val delByOrder = remember(deliveries) { deliveries.filter { !it.orderId.isNullOrBlank() }.associateBy { it.orderId!! } }
@@ -197,6 +199,15 @@ fun OwnerOrdersTabContent(
               if (!order.previousDeliveryNote.isNullOrBlank()) {
                 Text("Previous Note: ${order.previousDeliveryNote}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
+              FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+              ) {
+                TextButton(onClick = { detailsTarget = order }, modifier = Modifier.heightIn(min = 48.dp)) {
+                  Text("View Details")
+                }
+              }
               if (canAssign) {
                 FlowRow(
                   modifier = Modifier.fillMaxWidth(),
@@ -216,6 +227,43 @@ fun OwnerOrdersTabContent(
         }
       }
     }
+  }
+
+  detailsTarget?.let { order ->
+    AlertDialog(
+      onDismissRequest = { detailsTarget = null },
+      containerColor = MaterialTheme.colorScheme.surface,
+      title = { Text("Order Details", fontWeight = FontWeight.Bold) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Customer: " + (order.customerDisplayName?.ifBlank { "Customer" } ?: "Customer"))
+          Text("Customer ID: " + order.customerId)
+          Text("Bottle quantity: " + order.bottleQuantity)
+          Text("Delivery date: " + (order.deliveryDate ?: "Not set"))
+          Text("Time slot: " + order.timeSlot.ifBlank { "Not set" })
+          Text("Status: " + order.status.replace("_", " ").replaceFirstChar { it.uppercase() })
+          Text("Rider: " + (order.riderId?.let { riderNames[it] } ?: "Unassigned"))
+          Text("Address: " + order.deliveryAddress.orEmpty().ifBlank { "Not specified" })
+          Text("Area: " + order.deliveryArea.orEmpty().ifBlank { "Not specified" })
+          Text("Landmark: " + order.deliveryLandmark.orEmpty().ifBlank { "Not specified" })
+          Text("Customer note: " + order.notes.orEmpty().ifBlank { "None" })
+          Text("Previous delivery note: " + order.previousDeliveryNote.orEmpty().ifBlank { "None" })
+          delByOrder[order.id]?.let { delivery ->
+            Text("Delivery status: " + delivery.status)
+            Text("Actually delivered: " + delivery.bottlesDelivered)
+            Text("Empty bottles collected: " + delivery.emptiesCollected)
+            Text("Extra full bottles: " + delivery.extraFullBottles)
+            Text("Failure reason: " + delivery.failedReason.orEmpty().ifBlank { "None" })
+            Text("Delivery note: " + delivery.deliveryNote.orEmpty().ifBlank { "None" })
+          }
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = { detailsTarget = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+          Text("Close")
+        }
+      },
+    )
   }
 
   assignTarget?.let { order ->
