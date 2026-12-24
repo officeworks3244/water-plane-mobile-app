@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaNoticeBanner
@@ -97,13 +98,12 @@ fun OrderDetailsScreen(
         onBack = onBack,
       )
 
-      if (!bannerMessage.isNullOrBlank()) {
-        ProfileStatusBanner(
-          message = bannerMessage,
-          isError = isBannerError,
-          onDismiss = onDismissBanner,
-        )
-      }
+      AquaOperationSnackbarHost(
+        message = bannerMessage,
+        isError = isBannerError,
+        onDismiss = onDismissBanner,
+        modifier = Modifier.fillMaxWidth(),
+      )
 
       SectionCard(
         title = "Status & Quantities",
