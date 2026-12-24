@@ -102,6 +102,8 @@ class OrdersViewModel(
     customerDisplayName: String = "",
     area: String = "",
     landmark: String = "",
+    latitude: Double? = null,
+    longitude: Double? = null,
   ) {
     if (_actionState.value.isSubmittingOrder) return // Prevent duplicate submissions
     if (bottleQuantity < 1 || bottleQuantity > 200) {
@@ -131,6 +133,8 @@ class OrdersViewModel(
         customerDisplayName = customerDisplayName,
         deliveryArea = area,
         deliveryLandmark = landmark,
+        deliveryLatitude = latitude,
+        deliveryLongitude = longitude,
         formattedNotes = formattedNotes,
       )
       result.onSuccess { docId ->
