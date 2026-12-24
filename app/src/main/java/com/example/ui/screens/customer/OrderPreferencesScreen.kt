@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.components.AquaOperationSnackbarHost
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaNoticeBanner
@@ -43,7 +44,6 @@ import com.example.components.CustomerPageHeader
 import com.example.components.DailyBottleQuantityPicker
 import com.example.components.DeliveryPlanSelector
 import com.example.components.DeliveryTimeSlotSelector
-import com.example.components.ProfileStatusBanner
 import com.example.components.ReadOnlyAccountRow
 import com.example.components.SectionCard
 import com.example.components.adaptiveHorizontalPadding
@@ -130,13 +130,12 @@ fun OrderPreferencesScreen(
         onBack = onBack,
       )
 
-      if (!actionMessage.isNullOrBlank()) {
-        ProfileStatusBanner(
-          message = actionMessage,
-          isError = isActionError,
-          onDismiss = onDismissMessage,
-        )
-      }
+      AquaOperationSnackbarHost(
+        message = actionMessage,
+        isError = isActionError,
+        onDismiss = onDismissMessage,
+        modifier = Modifier.fillMaxWidth(),
+      )
 
       SectionCard(
         title = localizedString(R.string.prefs_plan_section),
