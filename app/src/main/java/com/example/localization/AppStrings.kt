@@ -87,6 +87,7 @@ interface AppStrings {
   val authValidationSuccessNotice: String
   val authOrEmailSeparator: String
   val authSigningInGoogle: String
+  val authSigningInLoader: String
   val authContinueWithGoogle: String
   val authSignInCancelled: String
   val authUnableSignIn: String
@@ -944,6 +945,64 @@ interface AppStrings {
   val repoDigitalPaymentsUnavailable: String
   val repoBottleExchangeUnavailable: String
   val repoBottleBalanceDirectEditRestricted: String
+
+  // Customer Sub-screens, Profile Completion, Notifications & Location Picker
+  val complaintsHistoryTitle: String
+  val complaintsHistorySubtitle: String
+  val complaintsEmptyMessage: String
+  val complaintsOwnerResponseLabel: String
+  val complaintsSubmittedLabel: String
+  val complaintsTimestampPending: String
+  val exchangeHistoryTitle: String
+  val exchangeHistorySubtitle: String
+  val exchangeEmptyMessage: String
+  val exchangeFullDeliveredLabel: String
+  val exchangeEmptyReturnedLabel: String
+  val exchangeExtraFullLabel: String
+  val exchangeDatePending: String
+  val profileCompletionTitle: String
+  val profileCompletionComplete: String
+  val profileCompletionIncomplete: String
+  val notificationsSubtitle: String
+  val notificationsMarkAllRead: String
+  val notificationsMarkRead: String
+  fun notificationsUnreadCount(count: Int): String
+  val notificationsErrorTitle: String
+  val notificationsLoadError: String
+  val billCurrentMonthCharges: String
+  val billPreviousBalance: String
+  val billAdjustments: String
+  val billFinalPayable: String
+  val billVerifiedPaid: String
+  val billDueDate: String
+  val locationUseCurrentCta: String
+  val locationFetching: String
+  val locationPermissionDenied: String
+  val locationGpsDisabled: String
+  val locationUnavailable: String
+  val locationCoordinatesLabel: String
+  val locationConfirmedBadge: String
+  val locationAdjustHint: String
+  val locationOpenInMaps: String
+  val locationClearCoords: String
+  val locationPinPreviewTitle: String
+  fun locationAccuracyLabel(meters: Int): String
+  val locationNudgeNorth: String
+  val locationNudgeSouth: String
+  val locationNudgeEast: String
+  val locationNudgeWest: String
+  val ordersSlotRequiredError: String
+  val ordersDefaultInstructionsApplied: String
+  val orderCardIdPrefix: String
+  val orderCardReqPrefix: String
+  val orderCardDelPrefix: String
+  val urgentCardIdPrefix: String
+  val urgentCardNotePrefix: String
+
+  // Logout confirmation dialog
+  val logoutDialogTitle: String
+  val logoutDialogMessage: String
+  val logoutDialogConfirmCta: String
 
   // Demo preview items
   val demoAddress: String

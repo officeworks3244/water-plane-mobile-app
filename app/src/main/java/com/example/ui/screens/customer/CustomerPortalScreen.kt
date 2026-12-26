@@ -84,6 +84,7 @@ fun CustomerPortalScreen(
   onOpenOrderHistory: () -> Unit = {},
   onOpenOrderDetails: (OrderListItem) -> Unit = {},
   onOpenUrgentRequest: () -> Unit = {},
+  onOpenNotifications: () -> Unit = {},
   pendingNotificationNav: PendingNotificationNav? = null,
   onConsumeNotificationNav: () -> Unit = {},
 ) {
@@ -348,7 +349,7 @@ fun CustomerPortalScreen(
             greeting = localizedString(R.string.customer_greeting),
             customerName = snapshot.profile.customerName.ifBlank { localizedString(R.string.app_name) },
             hasUnreadNotifications = snapshot.notifications.any { it.isUnread },
-            onNotificationClick = dashboardViewModel::openNotifications,
+            onNotificationClick = onOpenNotifications,
             onProfileClick = { dashboardViewModel.selectTab(CustomerTab.PROFILE) },
           )
         }
@@ -404,6 +405,8 @@ fun CustomerPortalScreen(
                   customerDisplayName = liveCustomerDoc?.fullName ?: authenticatedUser.fullName,
                   area = matchedAddress?.area?.takeIf { it.isNotBlank() } ?: liveCustomerDoc?.area.orEmpty(),
                   landmark = matchedAddress?.landmark.orEmpty(),
+                  deliveryLatitude = matchedAddress?.latitude,
+                  deliveryLongitude = matchedAddress?.longitude,
                 )
               },
               onOpenOrderHistory = onOpenOrderHistory,
@@ -453,24 +456,6 @@ fun CustomerPortalScreen(
         }
       }
     }
-  }
-
-  if (uiState.showNotificationsSheet) {
-    NotificationsDialog(
-      notifications = snapshot.notifications,
-      onDismiss = dashboardViewModel::closeNotifications,
-      onMarkRead = dashboardViewModel::markNotificationRead,
-      isLoading = notificationsState is UiState.Loading,
-      errorMessage = (notificationsState as? UiState.Error)?.message,
-      onMarkAllRead = dashboardViewModel::markAllNotificationsRead,
-      onNotificationClick = { item ->
-        if (item.isUnread) {
-          dashboardViewModel.markNotificationRead(item.id)
-        }
-        dashboardViewModel.closeNotifications()
-        handleNotificationNavigation(item.category, item.targetTab, item.relatedId)
-      },
-    )
   }
 
   if (uiState.showComplaintDialog) {

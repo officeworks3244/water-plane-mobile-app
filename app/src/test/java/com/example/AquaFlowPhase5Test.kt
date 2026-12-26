@@ -228,7 +228,7 @@ class AquaFlowPhase5Test {
   }
 
   @Test
-  fun urgentWaterRequestScreen_submitsValidatedRequestAndShowsWarning() {
+  fun urgentWaterRequestScreen_submitsValidatedRequestWithoutWarningBanner() {
     var capturedQty: Int? = null
     var capturedReason: String? = null
 
@@ -251,7 +251,11 @@ class AquaFlowPhase5Test {
       }
     }
 
-    composeTestRule.onNodeWithText("Review Required — Not Guaranteed").assertIsDisplayed()
+    assertTrue(
+      composeTestRule.onAllNodes(androidx.compose.ui.test.hasText("Review Required — Not Guaranteed"))
+        .fetchSemanticsNodes()
+        .isEmpty()
+    )
     composeTestRule.onNodeWithTag("urgent_qty_input").performScrollTo().performTextClearance()
     composeTestRule.onNodeWithTag("urgent_qty_input").performTextInput("6")
     composeTestRule.onNodeWithTag("urgent_reason_input").performScrollTo().performTextInput("Water tank empty")

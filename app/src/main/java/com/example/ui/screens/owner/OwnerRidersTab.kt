@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -204,22 +206,44 @@ fun OwnerRidersTabContent(
     var name by rememberSaveable { mutableStateOf(rider.fullName) }
     var phone by rememberSaveable { mutableStateOf(rider.phone.orEmpty()) }
     var area by rememberSaveable { mutableStateOf(rider.assignedArea) }
+    var editError by rememberSaveable { mutableStateOf<String?>(null) }
     AlertDialog(
       onDismissRequest = { editTarget = null },
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .widthIn(max = 480.dp),
       containerColor = MaterialTheme.colorScheme.surface,
       title = { Text("Edit Rider Profile", fontWeight = FontWeight.Bold) },
       text = {
         Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(name, { name = it }, label = { Text("Full Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-          OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+          OutlinedTextField(rider.email, {}, enabled = false, label = { Text("Email Address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+          OutlinedTextField(name, { name = it; editError = null }, label = { Text("Full Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+          OutlinedTextField(
+            value = phone,
+            onValueChange = { phone = it; editError = null },
+            label = { Text("Phone Number *") },
+            placeholder = { Text("e.g. 0300-1234567") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            modifier = Modifier.fillMaxWidth().testTag("edit_rider_phone_input"),
+          )
           OutlinedTextField(area, { area = it }, label = { Text("Assigned Area") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+          if (editError != null) Text(editError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
         }
       },
       confirmButton = {
         TextButton(
           onClick = {
-            editTarget = null
-            onUpdateRider(rider.uid, name, phone.ifBlank { null }, area)
+            if (name.trim().length < 2) {
+              editError = "Enter a valid rider full name."
+            } else if (!com.example.utils.PhoneNormalizer.isValidPhone(phone)) {
+              editError = "Enter a valid phone number (required for phone sign-in)."
+            } else {
+              editTarget = null
+              onUpdateRider(rider.uid, name.trim(), phone.trim(), area.trim())
+            }
           },
           modifier = Modifier.heightIn(min = 48.dp),
         ) { Text("Save", fontWeight = FontWeight.Bold) }
@@ -233,6 +257,11 @@ fun OwnerRidersTabContent(
     var returned by rememberSaveable { mutableStateOf("") }
     AlertDialog(
       onDismissRequest = { stockTarget = null },
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .widthIn(max = 480.dp),
       containerColor = MaterialTheme.colorScheme.surface,
       title = { Text("Load / Reconcile Stock — ${rider.fullName}", fontWeight = FontWeight.Bold) },
       text = {
@@ -257,6 +286,11 @@ fun OwnerRidersTabContent(
   createdHandoff?.let { handoff ->
     AlertDialog(
       onDismissRequest = onDismissHandoff,
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .widthIn(max = 480.dp),
       containerColor = MaterialTheme.colorScheme.surface,
       title = { Text("Rider Account Created", fontWeight = FontWeight.Bold) },
       text = {
@@ -289,7 +323,7 @@ fun OwnerRidersTabContent(
 }
 
 @Composable
-private fun CreateRiderDialog(
+fun CreateRiderDialog(
   onDismiss: () -> Unit,
   onSubmit: (String, String, String, String?, String) -> Unit,
 ) {
@@ -303,16 +337,31 @@ private fun CreateRiderDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 20.dp)
+      .widthIn(max = 480.dp)
+      .testTag("create_rider_dialog"),
     containerColor = MaterialTheme.colorScheme.surface,
     title = { Text("Create Rider Account", fontWeight = FontWeight.Bold) },
     text = {
       Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(name, { name = it; error = null }, label = { Text("Full Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("create_rider_name_input"))
-        OutlinedTextField(email, { email = it; error = null }, label = { Text("Email Address") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth().testTag("create_rider_email_input"))
+        OutlinedTextField(name, { name = it; error = null }, label = { Text("Full Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("create_rider_name_input"))
+        OutlinedTextField(email, { email = it; error = null }, label = { Text("Email Address *") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth().testTag("create_rider_email_input"))
+        OutlinedTextField(
+          value = phone,
+          onValueChange = { phone = it; error = null },
+          label = { Text("Phone Number *") },
+          placeholder = { Text("e.g. 0300-1234567") },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+          modifier = Modifier.fillMaxWidth().testTag("create_rider_phone_input"),
+        )
         OutlinedTextField(
           value = password,
           onValueChange = { password = it; error = null },
-          label = { Text("Temporary Password (min 6 chars)") },
+          label = { Text("Temporary Password (min 6 chars) *") },
           singleLine = true,
           visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
           trailingIcon = {
@@ -326,18 +375,22 @@ private fun CreateRiderDialog(
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
           modifier = Modifier.fillMaxWidth().testTag("create_rider_password_input"),
         )
-        OutlinedTextField(phone, { phone = it }, label = { Text("Phone Number (Optional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
         OutlinedTextField(area, { area = it }, label = { Text("Assigned Area") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+        if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("create_rider_error_text"))
       }
     },
     confirmButton = {
       TextButton(
         onClick = {
-          if (name.isBlank() || email.isBlank() || password.length < 6) {
-            error = "Enter name, valid email, and password (min 6 chars)."
-          } else {
-            onSubmit(name.trim(), email.trim(), password, phone.trim().ifBlank { null }, area.trim())
+          val cleanEmail = email.trim()
+          val cleanName = name.trim()
+          val cleanPhone = phone.trim()
+          when {
+            cleanName.length < 2 -> error = "Enter rider full name."
+            !cleanEmail.contains("@") || !cleanEmail.contains(".") -> error = "Enter a valid email address (required)."
+            !com.example.utils.PhoneNormalizer.isValidPhone(cleanPhone) -> error = "Enter a valid phone number (required)."
+            password.length < 6 -> error = "Temporary password must be at least 6 characters."
+            else -> onSubmit(cleanName, cleanEmail, password, cleanPhone, area.trim())
           }
         },
         modifier = Modifier.heightIn(min = 48.dp).testTag("create_rider_submit_button"),

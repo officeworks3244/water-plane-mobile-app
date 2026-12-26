@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -351,8 +350,8 @@ fun CustomerHistoryScreen(
 
     item {
       SubScreenHeader(
-        title = "My Complaints",
-        subtitle = "Track the status and resolution of your submitted complaints.",
+        title = strings.complaintsHistoryTitle,
+        subtitle = strings.complaintsHistorySubtitle,
       )
     }
     if (complaints.isEmpty()) {
@@ -364,7 +363,7 @@ fun CustomerHistoryScreen(
           border = BorderStroke(1.dp, extended.subtleBorder),
         ) {
           Text(
-            text = "You have not submitted any complaints yet.",
+            text = strings.complaintsEmptyMessage,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(18.dp),
@@ -418,13 +417,13 @@ fun CustomerHistoryScreen(
             if (!complaint.resolutionNote.isNullOrBlank()) {
               HorizontalDivider(color = extended.subtleBorder)
               Text(
-                text = "Owner response: ${complaint.resolutionNote}",
+                text = "${strings.complaintsOwnerResponseLabel} ${complaint.resolutionNote}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
               )
             }
             Text(
-              text = "Submitted: ${complaint.createdAt?.toDate()?.toString()?.take(16) ?: "Pending timestamp"}",
+              text = "${strings.complaintsSubmittedLabel} ${complaint.createdAt?.toDate()?.toString()?.take(16) ?: strings.complaintsTimestampPending}",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -435,8 +434,8 @@ fun CustomerHistoryScreen(
 
     item {
       SubScreenHeader(
-        title = "Bottle Exchange History",
-        subtitle = "Full bottles delivered, empty bottles returned, and extra bottles issued.",
+        title = strings.exchangeHistoryTitle,
+        subtitle = strings.exchangeHistorySubtitle,
       )
     }
     if (bottleExchanges.isEmpty()) {
@@ -448,7 +447,7 @@ fun CustomerHistoryScreen(
           border = BorderStroke(1.dp, extended.subtleBorder),
         ) {
           Text(
-            text = "No bottle exchange records yet.",
+            text = strings.exchangeEmptyMessage,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(18.dp),
@@ -469,11 +468,11 @@ fun CustomerHistoryScreen(
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
               color = MaterialTheme.colorScheme.onSurface,
             )
-            DetailLine("Full bottles delivered", tx.fullDelivered.toString())
-            DetailLine("Empty bottles returned", tx.emptiesReturned.toString())
-            DetailLine("Extra full bottles issued", tx.extraFullIssued.toString())
+            DetailLine(strings.exchangeFullDeliveredLabel, tx.fullDelivered.toString())
+            DetailLine(strings.exchangeEmptyReturnedLabel, tx.emptiesReturned.toString())
+            DetailLine(strings.exchangeExtraFullLabel, tx.extraFullIssued.toString())
             Text(
-              text = tx.createdAt?.toDate()?.toString()?.take(16) ?: "Date pending",
+              text = tx.createdAt?.toDate()?.toString()?.take(16) ?: strings.exchangeDatePending,
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -580,12 +579,6 @@ fun CustomerProfileScreen(
 
     item {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AquaSecondaryButton(
-          text = localizedString(R.string.profile_switch_role),
-          onClick = onSwitchRole,
-          leadingIcon = Icons.Outlined.SwapHoriz,
-          testTag = "profile_switch_role_button",
-        )
         PrimaryButton(
           text = localizedString(R.string.profile_logout_preview),
           onClick = onExitPreview,
@@ -602,18 +595,30 @@ private fun SubScreenHeader(
   title: String,
   subtitle: String,
 ) {
-  Column(modifier = Modifier.fillMaxWidth()) {
-    Text(
-      text = title,
-      style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-      color = MaterialTheme.colorScheme.onBackground,
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-      text = subtitle,
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+  val extended = AquaFlowThemeTokens.extended
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(16.dp),
+    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+    border = BorderStroke(1.dp, extended.subtleBorder),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Spacer(modifier = Modifier.height(4.dp))
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
   }
 }
 

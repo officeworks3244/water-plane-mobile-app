@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -419,6 +420,11 @@ fun RiderPortalScreen(
         pendingLoadedBottles = null
         viewModel.startDuty(loaded)
       },
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .widthIn(max = 480.dp),
       containerColor = MaterialTheme.colorScheme.surface,
       title = { Text("Active-Duty Location Access", fontWeight = FontWeight.Bold) },
       text = {

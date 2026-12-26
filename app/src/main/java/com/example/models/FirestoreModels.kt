@@ -34,6 +34,7 @@ object FirestoreCollections {
   const val RIDER_LOCATIONS = "riderLocations"
   const val ADMIN_PERMISSIONS = "adminPermissions"
   const val CUSTOMER_RIDER_ASSIGNMENTS = "customerRiderAssignments"
+  const val RIDER_LOGIN_LOOKUP = "riderLoginLookup"
   const val AUDIT_LOGS = "auditLogs"
 }
 
@@ -92,6 +93,9 @@ data class CustomerProfileDoc(
   val assignedRiderId: String? = null,
   val dailyBottleQuantity: Long = 1L,
   val preferredTimeSlot: String? = "09:00 AM – 11:00 AM",
+  val defaultDeliveryInstructions: String? = null,
+  val defaultLatitude: Double? = null,
+  val defaultLongitude: Double? = null,
   val paymentPlan: String = "monthly",
   val bottleRate: Double = 0.0, // Owner-controlled
   val accountStatus: String = "active",
@@ -131,6 +135,8 @@ data class OrderDoc(
   val deliveryAddress: String? = null,
   val deliveryArea: String? = null,
   val deliveryLandmark: String? = null,
+  val deliveryLatitude: Double? = null,
+  val deliveryLongitude: Double? = null,
   val deliveryDate: String? = null,
   val previousDeliveryNote: String? = null,
   val status: String = "pending",
@@ -155,6 +161,8 @@ data class DeliveryDoc(
   val deliveryAddress: String? = null,
   val deliveryArea: String? = null,
   val deliveryLandmark: String? = null,
+  val deliveryLatitude: Double? = null,
+  val deliveryLongitude: Double? = null,
   val deliveryDate: String? = null,
   val previousDeliveryNote: String? = null,
   val deliveryNote: String? = null,

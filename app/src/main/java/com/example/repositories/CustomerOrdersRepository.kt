@@ -33,6 +33,8 @@ interface CustomerOrdersRepository {
     deliveryArea: String,
     deliveryLandmark: String,
     formattedNotes: String?,
+    deliveryLatitude: Double? = null,
+    deliveryLongitude: Double? = null,
   ): Result<String>
   suspend fun cancelPendingOrder(orderId: String): Result<Unit>
   suspend fun submitUrgentRequest(
@@ -115,6 +117,8 @@ class FirestoreCustomerOrdersRepository(
     deliveryArea: String,
     deliveryLandmark: String,
     formattedNotes: String?,
+    deliveryLatitude: Double?,
+    deliveryLongitude: Double?,
   ): Result<String> {
     var path = FirestoreCollections.ORDERS
     return try {
@@ -148,6 +152,10 @@ class FirestoreCustomerOrdersRepository(
       )
       if (cleanNotes != null) {
         payload["notes"] = cleanNotes
+      }
+      if (com.example.models.DeliveryCoordinates.isValid(deliveryLatitude, deliveryLongitude)) {
+        payload["deliveryLatitude"] = deliveryLatitude!!
+        payload["deliveryLongitude"] = deliveryLongitude!!
       }
       docRef.set(payload).await()
       Result.success(docRef.id)

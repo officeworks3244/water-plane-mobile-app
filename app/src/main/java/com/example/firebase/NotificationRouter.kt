@@ -99,12 +99,12 @@ object NotificationRouter {
 
   fun resolveCustomerTab(targetTab: String, category: String): CustomerTab =
     when (targetTab.lowercase().trim()) {
-      "orders" -> CustomerTab.ORDERS
+      "orders", "urgent", "urgent_requests" -> CustomerTab.ORDERS
       "payments" -> CustomerTab.PAYMENTS
       "history", "complaints" -> CustomerTab.HISTORY
       "profile", "account" -> CustomerTab.PROFILE
       else -> when (category.lowercase().trim()) {
-        "orders" -> CustomerTab.ORDERS
+        "orders", "urgent_requests", "urgent" -> CustomerTab.ORDERS
         "payments" -> CustomerTab.PAYMENTS
         "complaints", "deliveries" -> CustomerTab.HISTORY
         "account" -> CustomerTab.PROFILE

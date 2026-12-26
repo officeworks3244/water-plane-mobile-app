@@ -151,7 +151,8 @@ class OwnerOperationsViewModel(
     _opsBanner.value = OwnerActionState(isProcessing = true)
     viewModelScope.launch {
       val existingEmails = riders.value.map { it.email.trim().lowercase() }.toSet()
-      repository.createRiderAccount(fullName, email, temporaryPassword, phone, assignedArea, existingEmails)
+      val existingPhones = riders.value.mapNotNull { it.phone?.trim()?.takeIf { p -> p.isNotBlank() } }.toSet()
+      repository.createRiderAccount(fullName, email, temporaryPassword, phone, assignedArea, existingEmails, existingPhones)
         .onSuccess { handoff ->
           _lastCreatedRider.value = handoff
           _opsBanner.value = OwnerActionState(

@@ -25,7 +25,9 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -40,11 +42,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.localization.LocalAppLanguage
+import com.example.localization.LocalAppStrings
+import com.example.localization.bidiLtr
+import com.example.localization.displayTimeSlot
+import com.example.localization.localizedString
 import com.example.models.DeliveryAddress
 import com.example.models.OrderDisplayStatus
 import com.example.models.OrderListItem
@@ -117,6 +123,8 @@ fun OrderSummaryCard(
   modifier: Modifier = Modifier,
 ) {
   val extended = AquaFlowThemeTokens.extended
+  val strings = LocalAppStrings.current
+  val language = LocalAppLanguage.current
   Surface(
     modifier = modifier
       .fillMaxWidth()
@@ -155,12 +163,12 @@ fun OrderSummaryCard(
           Spacer(modifier = Modifier.width(10.dp))
           Column {
             Text(
-              text = "Order #${item.shortOrderCode}",
+              text = "${strings.orderCardIdPrefix}${bidiLtr(item.shortOrderCode, language)}",
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
               color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-              text = item.orderDateLabel,
+              text = bidiLtr(item.orderDateLabel, language),
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -177,12 +185,12 @@ fun OrderSummaryCard(
       ) {
         OrderMetaChip(
           icon = Icons.Outlined.WaterDrop,
-          text = "Req: ${item.requestedQuantity}" +
-            (item.actualDeliveredQuantity?.let { " · Del: $it" } ?: ""),
+          text = "${strings.orderCardReqPrefix} ${bidiLtr(item.requestedQuantity.toString(), language)}" +
+            (item.actualDeliveredQuantity?.let { " · ${strings.orderCardDelPrefix} ${bidiLtr(it.toString(), language)}" } ?: ""),
         )
         OrderMetaChip(
           icon = Icons.Outlined.Schedule,
-          text = item.timeSlot,
+          text = strings.displayTimeSlot(item.timeSlot, language),
         )
       }
       Spacer(modifier = Modifier.height(8.dp))
@@ -251,6 +259,8 @@ fun UrgentRequestCard(
   modifier: Modifier = Modifier,
 ) {
   val extended = AquaFlowThemeTokens.extended
+  val strings = LocalAppStrings.current
+  val language = LocalAppLanguage.current
   Surface(
     modifier = modifier
       .fillMaxWidth()
@@ -268,12 +278,12 @@ fun UrgentRequestCard(
       ) {
         Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = "Request #${item.shortCode}",
+            text = "${strings.urgentCardIdPrefix}${bidiLtr(item.shortCode, language)}",
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
           )
           Text(
-            text = item.createdDateLabel,
+            text = bidiLtr(item.createdDateLabel, language),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -282,7 +292,7 @@ fun UrgentRequestCard(
       }
       Spacer(modifier = Modifier.height(10.dp))
       Text(
-        text = "${item.bottleQuantity} × 19L bottles · ${item.preferredTime}",
+        text = "${bidiLtr("${item.bottleQuantity} × 19L", language)} · ${strings.displayTimeSlot(item.preferredTime, language)}",
         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
         color = MaterialTheme.colorScheme.onSurface,
       )
@@ -299,7 +309,7 @@ fun UrgentRequestCard(
       if (item.reasonNote.isNotBlank()) {
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-          text = "Note: ${item.reasonNote}",
+          text = "${strings.urgentCardNotePrefix} ${item.reasonNote}",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -325,13 +335,13 @@ fun DeliveryDateChipRow(
   ) {
     val isCustom = selectedDateIso != todayIso && selectedDateIso != tomorrowIso
     OrderSelectChip(
-      label = stringResource(R.string.orders_date_today),
+      label = localizedString(R.string.orders_date_today),
       selected = selectedDateIso == todayIso,
       onClick = { onSelectDate(todayIso) },
       testTag = "date_chip_today",
     )
     OrderSelectChip(
-      label = stringResource(R.string.orders_date_tomorrow),
+      label = localizedString(R.string.orders_date_tomorrow),
       selected = selectedDateIso == tomorrowIso,
       onClick = { onSelectDate(tomorrowIso) },
       testTag = "date_chip_tomorrow",
@@ -348,7 +358,7 @@ fun DeliveryDateChipRow(
       },
       label = {
         Text(
-          text = if (isCustom) selectedDateIso else stringResource(R.string.orders_date_pick),
+          text = if (isCustom) selectedDateIso else localizedString(R.string.orders_date_pick),
           style = MaterialTheme.typography.labelMedium,
           maxLines = 1,
         )
@@ -480,19 +490,25 @@ fun CancelOrderConfirmDialog(
   onConfirm: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val strings = LocalAppStrings.current
   AlertDialog(
     onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 20.dp)
+      .widthIn(max = 480.dp),
     containerColor = MaterialTheme.colorScheme.surface,
     title = {
       Text(
-        text = stringResource(R.string.order_cancel_dialog_title),
+        text = localizedString(R.string.order_cancel_dialog_title),
         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
         color = MaterialTheme.colorScheme.onSurface,
       )
     },
     text = {
       Text(
-        text = stringResource(R.string.order_cancel_dialog_body, shortOrderCode),
+        text = strings.orderCancelDialogBody(shortOrderCode),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -506,7 +522,7 @@ fun CancelOrderConfirmDialog(
           .testTag("confirm_cancel_order_button"),
       ) {
         Text(
-          text = stringResource(R.string.order_cancel_confirm),
+          text = localizedString(R.string.order_cancel_confirm),
           style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
         )
       }
@@ -520,7 +536,7 @@ fun CancelOrderConfirmDialog(
           .testTag("keep_order_button"),
       ) {
         Text(
-          text = stringResource(R.string.order_cancel_keep),
+          text = localizedString(R.string.order_cancel_keep),
           style = MaterialTheme.typography.labelLarge,
         )
       }

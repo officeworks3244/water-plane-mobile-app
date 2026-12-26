@@ -11,14 +11,20 @@ import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -219,6 +226,7 @@ fun OwnerCustomersTabContent(
     AssignRiderDialog(
       title = "Assign Rider to ${cust.fullName}",
       riders = riders.filter { it.accountStatus.equals("active", true) },
+      currentRiderId = cust.assignedRiderId,
       onDismiss = { assignTarget = null },
       onSelect = { rider ->
         assignTarget = null
@@ -234,27 +242,207 @@ fun OwnerCustomersTabContent(
     val bal = bottleBalances.firstOrNull { it.customerId == cust.uid }
     val outstanding = custBills.sumOf { it.remainingAmount.coerceAtLeast(0.0) }
     val verifiedPaid = custPayments.filter { it.status.equals("verified", true) }.sumOf { it.amount }
-    AlertDialog(
+    val isActive = cust.accountStatus.equals("active", ignoreCase = true)
+    val hasCoords = com.example.models.DeliveryCoordinates.isValid(cust.defaultLatitude, cust.defaultLongitude)
+    val riderName = cust.assignedRiderId?.let { id -> riders.firstOrNull { it.uid == id }?.fullName } ?: "Unassigned"
+
+    androidx.compose.ui.window.Dialog(
       onDismissRequest = { detailTarget = null },
-      containerColor = MaterialTheme.colorScheme.surface,
-      title = { Text(cust.fullName.ifBlank { cust.email }, fontWeight = FontWeight.Bold) },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-          Text("Email: ${cust.email}", style = MaterialTheme.typography.bodySmall)
-          Text("Phone: ${cust.phone.orEmpty().ifBlank { "Not set" }}", style = MaterialTheme.typography.bodySmall)
-          Text("Address: ${cust.address.orEmpty().ifBlank { "Not set" }}", style = MaterialTheme.typography.bodySmall)
-          Text("Area / Landmark: ${cust.area.orEmpty()} ${cust.landmark.orEmpty()}", style = MaterialTheme.typography.bodySmall)
-          Text("Plan: ${cust.paymentPlan} • ${cust.dailyBottleQuantity} bottle(s) • ${cust.preferredTimeSlot.orEmpty()}", style = MaterialTheme.typography.bodySmall)
-          Text("Bottle Rate: PKR ${cust.bottleRate}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-          Text("Pending Empties: ${bal?.pendingEmptyBottles ?: 0} • Extra Held: ${bal?.extraBottlesHeld ?: 0}", style = MaterialTheme.typography.bodySmall)
-          Text("Deliveries Recorded: ${custDeliveries.size}", style = MaterialTheme.typography.bodySmall)
-          Text("Verified Paid: PKR $verifiedPaid", style = MaterialTheme.typography.bodySmall)
-          Text("Outstanding Bills: PKR $outstanding", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+      properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+      Surface(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp, vertical = 24.dp)
+          .widthIn(max = 520.dp)
+          .testTag("owner_customer_detail_modal"),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.subtleBorder),
+        shadowElevation = 6.dp,
+      ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+          // Header with avatar initial, name, email, and status pill
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Surface(
+              modifier = Modifier.size(48.dp),
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Text(
+                  text = cust.fullName.trim().take(1).uppercase().ifBlank { "C" },
+                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.primary,
+                )
+              }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = cust.fullName.ifBlank { cust.email },
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text = cust.email,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Surface(
+              shape = RoundedCornerShape(50),
+              color = if (isActive) extended.successContainer else extended.warningContainer,
+            ) {
+              Text(
+                text = cust.accountStatus.replaceFirstChar { it.uppercase() },
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = if (isActive) extended.onSuccessContainer else extended.onWarningContainer,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+          Column(
+            modifier = Modifier
+              .weight(1f, fill = false)
+              .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            // Section 1: Contact & Address
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerLow,
+              border = BorderStroke(1.dp, extended.subtleBorder),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Text(
+                  text = "Contact & Address",
+                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                CustomerDetailModalRow("Phone", cust.phone.orEmpty().ifBlank { "Not set" })
+                CustomerDetailModalRow("Address", cust.address.orEmpty().ifBlank { "Not set" })
+                val areaLandmark = listOf(cust.area.orEmpty(), cust.landmark.orEmpty())
+                  .filter { it.isNotBlank() }
+                  .joinToString(" • ")
+                CustomerDetailModalRow("Area / Landmark", areaLandmark.ifBlank { "Not set" })
+                CustomerDetailModalRow("Assigned Rider", riderName)
+                if (hasCoords) {
+                  Spacer(modifier = Modifier.height(2.dp))
+                  com.example.components.CoordinatesBadgeRow(
+                    latitude = cust.defaultLatitude!!,
+                    longitude = cust.defaultLongitude!!,
+                    label = cust.fullName.ifBlank { "Customer Location" },
+                  )
+                }
+              }
+            }
+
+            // Section 2: Subscription Plan
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerLow,
+              border = BorderStroke(1.dp, extended.subtleBorder),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Text(
+                  text = "Subscription Plan",
+                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                CustomerDetailModalRow("Billing Plan", cust.paymentPlan.replaceFirstChar { it.uppercase() })
+                CustomerDetailModalRow("Daily Quantity", "${cust.dailyBottleQuantity} × 19L bottle(s)")
+                CustomerDetailModalRow("Preferred Slot", cust.preferredTimeSlot.orEmpty().ifBlank { "Not set" })
+                if (!cust.defaultDeliveryInstructions.isNullOrBlank()) {
+                  CustomerDetailModalRow("Delivery Note", cust.defaultDeliveryInstructions)
+                }
+              }
+            }
+
+            // Section 3: Bottle & Billing Summary
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Text(
+                  text = "Bottle & Billing Summary",
+                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                CustomerDetailModalRow("Bottle Rate", "PKR ${cust.bottleRate}", emphasize = true)
+                CustomerDetailModalRow("Pending Empties", "${bal?.pendingEmptyBottles ?: 0}")
+                CustomerDetailModalRow("Extra Bottles Held", "${bal?.extraBottlesHeld ?: 0}")
+                CustomerDetailModalRow("Deliveries Recorded", "${custDeliveries.size}")
+                CustomerDetailModalRow("Verified Paid", "PKR $verifiedPaid")
+                CustomerDetailModalRow("Outstanding Bills", "PKR $outstanding", emphasize = true)
+              }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+          ) {
+            Button(
+              onClick = { detailTarget = null },
+              modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("owner_customer_detail_close_button"),
+            ) {
+              Text("Close")
+            }
+          }
         }
-      },
-      confirmButton = {
-        TextButton(onClick = { detailTarget = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Close") }
-      },
+      }
+    }
+  }
+}
+
+@Composable
+private fun CustomerDetailModalRow(
+  label: String,
+  value: String,
+  emphasize: Boolean = false,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.Top,
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.weight(0.44f),
+    )
+    Spacer(modifier = Modifier.width(8.dp))
+    Text(
+      text = value,
+      style = MaterialTheme.typography.bodySmall.copy(
+        fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
+      ),
+      color = if (emphasize) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+      modifier = Modifier.weight(0.56f),
     )
   }
 }
@@ -265,29 +453,74 @@ fun AssignRiderDialog(
   riders: List<RiderProfileDoc>,
   onDismiss: () -> Unit,
   onSelect: (RiderProfileDoc) -> Unit,
+  currentRiderId: String? = null,
 ) {
   AlertDialog(
     onDismissRequest = onDismiss,
+    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 20.dp)
+      .widthIn(max = 480.dp)
+      .testTag("assign_rider_dialog"),
     containerColor = MaterialTheme.colorScheme.surface,
     title = { Text(title, fontWeight = FontWeight.Bold) },
     text = {
       if (riders.isEmpty()) {
         Text("No active riders available. Add or activate a rider first.")
       } else {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
           riders.forEach { rider ->
+            val isCurrent = !currentRiderId.isNullOrBlank() && rider.uid == currentRiderId
+            val dutyLabel = if (rider.dutyStatus.equals("on_duty", true)) "On Duty" else "Off Duty"
             Surface(
-              shape = RoundedCornerShape(10.dp),
-              color = MaterialTheme.colorScheme.surfaceVariant,
-              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+              shape = RoundedCornerShape(12.dp),
+              color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+              border = BorderStroke(
+                width = if (isCurrent) 1.5.dp else 1.dp,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+              ),
               modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable { onSelect(rider) },
+                .heightIn(min = 56.dp)
+                .clickable { onSelect(rider) }
+                .testTag("assign_rider_option_${rider.uid}"),
             ) {
-              Column(modifier = Modifier.padding(12.dp)) {
-                Text(rider.fullName.ifBlank { rider.email }, fontWeight = FontWeight.SemiBold)
-                Text("${rider.assignedArea.ifBlank { "No area" }} • ${rider.dutyStatus}", style = MaterialTheme.typography.labelSmall)
+              Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(
+                    text = rider.fullName.ifBlank { rider.email },
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                  )
+                  val details = buildList {
+                    add(rider.assignedArea.ifBlank { "No area" })
+                    rider.phone?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    add(dutyLabel)
+                  }.joinToString(" • ")
+                  Text(
+                    text = details,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                if (isCurrent) {
+                  Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                  ) {
+                    Text(
+                      text = "Current",
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                      color = MaterialTheme.colorScheme.onPrimary,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                  }
+                }
               }
             }
           }

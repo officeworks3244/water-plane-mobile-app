@@ -66,8 +66,8 @@
     <!-- Rider Login -->
     <string name="rider_login_title">Rider Sign In</string>
     <string name="rider_login_subtitle">Check your assigned delivery zone, jar inventory, and drop-off manifest.</string>
-    <string name="rider_id_label">Rider ID or Mobile Number</string>
-    <string name="rider_id_placeholder">e.g. RDR-104 or +1 (555) 987-6543</string>
+    <string name="rider_id_label">Email Address or Phone Number</string>
+    <string name="rider_id_placeholder">e.g. rider@email.com or 0300-1234567</string>
     <string name="rider_zone_label">Shift Zone Code (Optional)</string>
     <string name="rider_zone_placeholder">e.g. NORTH-02</string>
     <string name="rider_sign_in_cta">Sign In</string>
@@ -178,8 +178,8 @@
     <!-- Validation Messages -->
     <string name="err_identifier_required">Please enter your email or mobile number.</string>
     <string name="err_identifier_invalid">Enter a valid email address or mobile number.</string>
-    <string name="err_rider_id_required">Please enter your Rider ID or mobile number.</string>
-    <string name="err_rider_id_invalid">Use a valid Rider ID (e.g. RDR-104) or phone number.</string>
+    <string name="err_rider_id_required">Please enter your email address or phone number.</string>
+    <string name="err_rider_id_invalid">Use a valid email address, phone number, or Rider ID (e.g. RDR-104).</string>
     <string name="err_owner_email_required">Please enter your admin work email.</string>
     <string name="err_owner_email_invalid">Enter a valid work email address.</string>
     <string name="err_plant_code_required">Please enter your Plant Code.</string>

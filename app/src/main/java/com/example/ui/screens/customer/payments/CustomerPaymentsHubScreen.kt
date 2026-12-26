@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
@@ -54,6 +55,9 @@ import com.example.components.AquaPrimaryButton
 import com.example.components.DigitalPaymentSubmissionDialog
 import com.example.components.PaymentStatusChip
 import com.example.components.adaptiveHorizontalPadding
+import com.example.localization.LocalAppStrings
+import com.example.localization.bidiLtr
+import com.example.localization.paymentsTabLabel
 import com.example.models.AuthNoticeKind
 import com.example.models.CustomerFinancialSummary
 import com.example.models.CustomerProfileDoc
@@ -98,6 +102,7 @@ fun CustomerPaymentsHubScreen(
   modifier: Modifier = Modifier,
 ) {
   val extended = AquaFlowThemeTokens.extended
+  val strings = LocalAppStrings.current
   var showSubmitDialog by rememberSaveable { mutableStateOf(false) }
 
   BoxWithConstraints(
@@ -114,17 +119,27 @@ fun CustomerPaymentsHubScreen(
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       item {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(
-            text = "Payments & Bills",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onBackground,
-          )
-          Text(
-            text = "View your balances, monthly bills, payments, and digital transfer submissions.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(16.dp),
+          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+          border = BorderStroke(1.dp, extended.subtleBorder),
+        ) {
+          Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Text(
+              text = strings.navPayments,
+              style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+              text = strings.paymentsSubtitleLive,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
       }
 
@@ -132,7 +147,7 @@ fun CustomerPaymentsHubScreen(
         item {
           AquaNoticeBanner(
             kind = if (isBannerError) AuthNoticeKind.WARNING else AuthNoticeKind.INFO,
-            title = if (isBannerError) "Payment Notice" else "Payment Update",
+            title = if (isBannerError) strings.paymentsBannerNotice else strings.paymentsBannerUpdate,
             message = bannerMessage,
             onDismiss = onDismissBanner,
             testTag = "customer_payments_banner",
@@ -178,12 +193,12 @@ fun CustomerPaymentsHubScreen(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                   Text(
-                    text = "Account Balance",
+                    text = strings.paymentsAccountBalance,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                   )
                   Text(
-                    text = if (customerDoc?.paymentPlan?.lowercase() == "daily") "Daily Plan" else "Monthly Plan",
+                    text = if (customerDoc?.paymentPlan?.lowercase() == "daily") strings.prefsPlanDailyTitle else strings.prefsPlanMonthlyTitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
@@ -192,7 +207,7 @@ fun CustomerPaymentsHubScreen(
               if ((customerDoc?.bottleRate ?: 0.0) > 0.0) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                   Text(
-                    text = "${formatPkr(customerDoc!!.bottleRate)} / bottle",
+                    text = strings.ratePerBottleChip(bidiLtr(formatPkr(customerDoc!!.bottleRate))),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -206,16 +221,16 @@ fun CustomerPaymentsHubScreen(
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               BalanceMetricTile(
-                label = "Outstanding",
-                value = formatPkr(summary.outstandingBalance),
+                label = strings.paymentsOutstandingShort,
+                value = bidiLtr(formatPkr(summary.outstandingBalance)),
                 valueColor = if (summary.outstandingBalance > 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                   .weight(1f)
                   .testTag("customer_outstanding_balance"),
               )
               BalanceMetricTile(
-                label = "Advance",
-                value = formatPkr(summary.advanceBalance),
+                label = strings.paymentsAdvanceShort,
+                value = bidiLtr(formatPkr(summary.advanceBalance)),
                 valueColor = extended.success,
                 modifier = Modifier
                   .weight(1f)
@@ -230,7 +245,10 @@ fun CustomerPaymentsHubScreen(
                 color = extended.warningContainer,
               ) {
                 Text(
-                  text = "${summary.pendingSubmissionCount} payment(s) (${formatPkr(summary.pendingSubmissionAmount)}) pending verification. Balances update once confirmed.",
+                  text = strings.paymentsPendingVerificationBanner(
+                    summary.pendingSubmissionCount,
+                    bidiLtr(formatPkr(summary.pendingSubmissionAmount)),
+                  ),
                   style = MaterialTheme.typography.labelSmall,
                   color = extended.onWarningContainer,
                   modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -239,14 +257,14 @@ fun CustomerPaymentsHubScreen(
             }
 
             AquaPrimaryButton(
-              text = "Submit Easypaisa / JazzCash",
+              text = strings.paymentsSubmitDigitalCta,
               onClick = { showSubmitDialog = true },
               isLoading = isSubmitting,
               leadingIcon = Icons.Outlined.Add,
               testTag = "submit_digital_payment_button",
             )
             Text(
-              text = "Rates and verified balances are managed by the plant owner.",
+              text = strings.paymentsOwnerManagedNote,
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -279,7 +297,7 @@ fun CustomerPaymentsHubScreen(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Text(
-                  text = tab.label,
+                  text = strings.paymentsTabLabel(tab),
                   style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                   color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -291,12 +309,12 @@ fun CustomerPaymentsHubScreen(
 
       when (selectedTab) {
         CustomerPaymentsTab.BILLS -> when (billsState) {
-          is UiState.Idle, is UiState.Loading -> item { AquaLoadingView(message = "Loading monthly bills...") }
-          is UiState.Error -> item { AquaErrorView(title = "Bills Unavailable", subtitle = billsState.message ?: "Unable to load bills.") }
+          is UiState.Idle, is UiState.Loading -> item { AquaLoadingView(message = strings.paymentsLoadingBills) }
+          is UiState.Error -> item { AquaErrorView(title = strings.paymentsBillsUnavailable, subtitle = billsState.message ?: strings.paymentsBillsLoadError) }
           is UiState.Empty -> item {
             AquaEmptyView(
-              title = "No Monthly Bills Yet",
-              subtitle = "Your monthly bills will appear here once issued.",
+              title = strings.paymentsNoBillsTitle,
+              subtitle = strings.paymentsNoBillsSub,
             )
           }
           is UiState.Success -> items(billsState.data, key = { it.id.ifBlank { "${it.customerId}_${it.billingMonth}" } }) { bill ->
@@ -305,12 +323,12 @@ fun CustomerPaymentsHubScreen(
         }
 
         CustomerPaymentsTab.PAYMENTS -> when (paymentsState) {
-          is UiState.Idle, is UiState.Loading -> item { AquaLoadingView(message = "Loading payments...") }
-          is UiState.Error -> item { AquaErrorView(title = "Payments Unavailable", subtitle = paymentsState.message ?: "Unable to load payments.") }
+          is UiState.Idle, is UiState.Loading -> item { AquaLoadingView(message = strings.paymentsLoadingPayments) }
+          is UiState.Error -> item { AquaErrorView(title = strings.paymentsUnavailable, subtitle = paymentsState.message ?: strings.paymentsLoadError) }
           is UiState.Empty -> item {
             AquaEmptyView(
-              title = "No Verified Payments Yet",
-              subtitle = "Cash collections and verified digital payments will appear here.",
+              title = strings.paymentsNoPaymentsTitle,
+              subtitle = strings.paymentsNoPaymentsSub,
             )
           }
           is UiState.Success -> items(paymentsState.data, key = { it.id.ifBlank { it.referenceId.orEmpty() } }) { payment ->
@@ -319,12 +337,12 @@ fun CustomerPaymentsHubScreen(
         }
 
         CustomerPaymentsTab.DIGITAL -> when (submissionsState) {
-          is UiState.Idle, is UiState.Loading -> item { AquaLoadingView(message = "Loading digital submissions...") }
-          is UiState.Error -> item { AquaErrorView(title = "Submissions Unavailable", subtitle = submissionsState.message ?: "Unable to load submissions.") }
+          is UiState.Idle, is UiState.Loading -> item { AquaLoadingView(message = strings.paymentsLoadingDigital) }
+          is UiState.Error -> item { AquaErrorView(title = strings.paymentsDigitalUnavailable, subtitle = submissionsState.message ?: strings.paymentsDigitalLoadError) }
           is UiState.Empty -> item {
             AquaEmptyView(
-              title = "No Digital Submissions",
-              subtitle = "Submit your Easypaisa or JazzCash transaction details above for owner review.",
+              title = strings.paymentsNoDigitalTitle,
+              subtitle = strings.paymentsNoDigitalSub,
             )
           }
           is UiState.Success -> items(submissionsState.data, key = { it.referenceId.ifBlank { it.id } }) { sub ->
@@ -333,12 +351,12 @@ fun CustomerPaymentsHubScreen(
         }
 
         CustomerPaymentsTab.LEDGER -> when (ledgerState) {
-          is UiState.Idle, is UiState.Loading -> item { AquaLoadingView(message = "Loading ledger...") }
-          is UiState.Error -> item { AquaErrorView(title = "Ledger Unavailable", subtitle = ledgerState.message ?: "Unable to load ledger.") }
+          is UiState.Idle, is UiState.Loading -> item { AquaLoadingView(message = strings.paymentsLoadingLedger) }
+          is UiState.Error -> item { AquaErrorView(title = strings.paymentsLedgerUnavailable, subtitle = ledgerState.message ?: strings.paymentsLedgerLoadError) }
           is UiState.Empty -> item {
             AquaEmptyView(
-              title = "No Ledger Entries Yet",
-              subtitle = "Your charges, bills, and verified payments will appear here.",
+              title = strings.paymentsNoLedgerTitle,
+              subtitle = strings.paymentsNoLedgerSub,
             )
           }
           is UiState.Success -> items(ledgerState.data, key = { it.id.ifBlank { it.referenceId.orEmpty() } }) { entry ->
@@ -391,6 +409,7 @@ private fun BalanceMetricTile(
 @Composable
 private fun MonthlyBillCard(bill: MonthlyBillDoc) {
   val extended = AquaFlowThemeTokens.extended
+  val strings = LocalAppStrings.current
   val finalPayable = bill.effectiveFinalPayable
   val remaining = if (bill.remainingAmount > 0.0 || bill.status == "paid") {
     bill.remainingAmount
@@ -418,36 +437,36 @@ private fun MonthlyBillCard(bill: MonthlyBillDoc) {
           Icon(Icons.Outlined.ReceiptLong, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(6.dp))
           Text(
-            text = "Bill ${bill.billingMonth}",
+            text = strings.billMonthTitle(bidiLtr(bill.billingMonth)),
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
           )
         }
         PaymentStatusChip(statusWire = bill.status)
       }
-      BillDetailRow("Delivered Bottles", "${bill.totalBottles} × 19L")
+      BillDetailRow(strings.billDeliveredBottles, bidiLtr("${bill.totalBottles} × 19L"))
       if (bill.appliedRate > 0.0) {
-        BillDetailRow("Rate per Bottle", formatPkr(bill.appliedRate))
+        BillDetailRow(strings.billRatePerBottle, bidiLtr(formatPkr(bill.appliedRate)))
       }
-      BillDetailRow("Current Month Charges", formatPkr(bill.totalAmount))
+      BillDetailRow(strings.billCurrentMonthCharges, bidiLtr(formatPkr(bill.totalAmount)))
       if (bill.previousOutstandingBalance > 0.0) {
-        BillDetailRow("Previous Balance", formatPkr(bill.previousOutstandingBalance))
+        BillDetailRow(strings.billPreviousBalance, bidiLtr(formatPkr(bill.previousOutstandingBalance)))
       }
       if (bill.adjustmentsAmount != 0.0) {
-        BillDetailRow("Adjustments", formatPkr(bill.adjustmentsAmount))
+        BillDetailRow(strings.billAdjustments, bidiLtr(formatPkr(bill.adjustmentsAmount)))
       }
       if (bill.previousOutstandingBalance > 0.0 || bill.adjustmentsAmount != 0.0) {
-        BillDetailRow("Final Payable", formatPkr(finalPayable))
+        BillDetailRow(strings.billFinalPayable, bidiLtr(formatPkr(finalPayable)))
       }
-      BillDetailRow("Verified Paid", formatPkr(bill.paidAmount))
+      BillDetailRow(strings.billVerifiedPaid, bidiLtr(formatPkr(bill.paidAmount)))
       if (bill.advanceAdjusted > 0.0) {
-        BillDetailRow("Advance Adjusted", formatPkr(bill.advanceAdjusted))
+        BillDetailRow(strings.billAdvanceAdjusted, bidiLtr(formatPkr(bill.advanceAdjusted)))
       }
       if (!bill.dueDate.isNullOrBlank()) {
-        BillDetailRow("Due Date", bill.dueDate)
+        BillDetailRow(strings.billDueDate, bidiLtr(bill.dueDate))
       }
       HorizontalDivider(color = extended.subtleBorder)
-      BillDetailRow("Remaining Due", formatPkr(remaining), emphasize = true)
+      BillDetailRow(strings.billRemainingDue, bidiLtr(formatPkr(remaining)), emphasize = true)
     }
   }
 }
@@ -455,6 +474,7 @@ private fun MonthlyBillCard(bill: MonthlyBillDoc) {
 @Composable
 private fun PaymentRecordCard(payment: PaymentDoc) {
   val extended = AquaFlowThemeTokens.extended
+  val strings = LocalAppStrings.current
   Surface(
     modifier = Modifier.fillMaxWidth(),
     shape = MaterialTheme.shapes.large,
@@ -474,7 +494,7 @@ private fun PaymentRecordCard(payment: PaymentDoc) {
           Icon(Icons.Outlined.Payments, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(6.dp))
           Text(
-            text = formatPkr(payment.amount),
+            text = bidiLtr(formatPkr(payment.amount)),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
           )
@@ -482,25 +502,25 @@ private fun PaymentRecordCard(payment: PaymentDoc) {
         PaymentStatusChip(statusWire = payment.status)
       }
       val typeLabel = when (payment.collectionType) {
-        "daily_sale" -> "Daily Sale"
-        "monthly_bill" -> "Monthly Bill"
-        "advance" -> "Advance Credit"
-        else -> "Payment"
+        "daily_sale" -> strings.paymentTypeDailySale
+        "monthly_bill" -> strings.paymentTypeMonthlyBill
+        "advance" -> strings.paymentTypeAdvanceCredit
+        else -> strings.paymentTypeGeneric
       }
       Text(
-        text = "${payment.method.replaceFirstChar { it.uppercase() }} • $typeLabel",
+        text = "${bidiLtr(payment.method.replaceFirstChar { it.uppercase() })} • $typeLabel",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       if (!payment.reference.isNullOrBlank()) {
         Text(
-          text = "Ref: ${payment.reference}",
+          text = "${strings.refPrefix} ${bidiLtr(payment.reference)}",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
       Text(
-        text = payment.paymentDate?.takeIf { it.isNotBlank() } ?: formatTimeMillis(payment.createdAt?.toDate()?.time),
+        text = bidiLtr(payment.paymentDate?.takeIf { it.isNotBlank() } ?: formatTimeMillis(payment.createdAt?.toDate()?.time)),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -511,6 +531,7 @@ private fun PaymentRecordCard(payment: PaymentDoc) {
 @Composable
 private fun DigitalSubmissionCard(submission: PaymentSubmissionDoc) {
   val extended = AquaFlowThemeTokens.extended
+  val strings = LocalAppStrings.current
   Surface(
     modifier = Modifier
       .fillMaxWidth()
@@ -526,7 +547,7 @@ private fun DigitalSubmissionCard(submission: PaymentSubmissionDoc) {
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = "${submission.method.replaceFirstChar { it.uppercase() }} • ${formatPkr(submission.amount)}",
+          text = "${bidiLtr(submission.method.replaceFirstChar { it.uppercase() })} • ${bidiLtr(formatPkr(submission.amount))}",
           style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
           color = MaterialTheme.colorScheme.onSurface,
           modifier = Modifier.weight(1f),
@@ -534,20 +555,20 @@ private fun DigitalSubmissionCard(submission: PaymentSubmissionDoc) {
         PaymentStatusChip(statusWire = submission.status)
       }
       Text(
-        text = "TID: ${submission.transactionRef} • Date: ${submission.paymentDate}",
+        text = "${strings.tidPrefix} ${bidiLtr(submission.transactionRef)} • ${strings.dateWord}: ${bidiLtr(submission.paymentDate)}",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       if (!submission.proofImageUrl.isNullOrBlank()) {
         Text(
-          text = "Proof attached",
+          text = strings.proofAttachedLabel,
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.primary,
         )
       }
       if (!submission.rejectionReason.isNullOrBlank()) {
         Text(
-          text = "Reason: ${submission.rejectionReason}",
+          text = "${strings.reasonPrefix} ${submission.rejectionReason}",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.error,
         )
@@ -579,7 +600,7 @@ private fun LedgerEntryCard(entry: LedgerEntryDoc) {
           modifier = Modifier.weight(1f),
         )
         Text(
-          text = (if (isCredit) "- " else "+ ") + formatPkr(kotlin.math.abs(entry.amount)),
+          text = bidiLtr((if (isCredit) "- " else "+ ") + formatPkr(kotlin.math.abs(entry.amount))),
           style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
           color = if (isCredit) extended.success else MaterialTheme.colorScheme.error,
         )
@@ -595,7 +616,7 @@ private fun LedgerEntryCard(entry: LedgerEntryDoc) {
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = formatTimeMillis(entry.createdAt?.toDate()?.time),
+          text = bidiLtr(formatTimeMillis(entry.createdAt?.toDate()?.time)),
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.weight(1f),

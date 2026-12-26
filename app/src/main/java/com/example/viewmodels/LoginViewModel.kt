@@ -1,18 +1,20 @@
 package com.example.viewmodels
 
+import android.content.Context
 import android.util.Patterns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.firebase.FirebaseProvider
 import com.example.models.AuthNotice
 import com.example.models.AuthNoticeKind
 import com.example.models.LoginFormState
 import com.example.models.UserRole
 import com.example.repositories.AuthRepository
-import com.example.repositories.AuthSubmissionOutcome
 import com.example.repositories.FirebaseAuthRepository
 import com.example.repositories.PlaceholderAuthRepository
+import com.example.utils.PhoneNormalizer
 import com.example.utils.Validators
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthException
@@ -27,6 +29,7 @@ class LoginViewModel(
   private val role: UserRole,
   private val authRepository: AuthRepository = PlaceholderAuthRepository(),
   private val firebaseAuthRepository: FirebaseAuthRepository? = null,
+  private val riderEmailResolver: (suspend (String) -> String)? = null,
 ) : ViewModel() {
 
   companion object {
@@ -40,7 +43,7 @@ class LoginViewModel(
         authCode == "ERROR_USER_NOT_FOUND" ||
           raw.contains("no user record", ignoreCase = true) ||
           raw.contains("user-not-found", ignoreCase = true) ->
-          "No account found with this email. Please check your credentials or contact the owner."
+          "No account found with these credentials. Please verify your email/phone or contact the owner."
 
         authCode == "ERROR_INVALID_CREDENTIAL" ||
           authCode == "ERROR_WRONG_PASSWORD" ||
@@ -49,15 +52,15 @@ class LoginViewModel(
           raw.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
           raw.contains("incorrect, malformed", ignoreCase = true) ||
           raw.contains("malformed or has expired", ignoreCase = true) ->
-          "Invalid email or password. Verify your password, tap 'Forgot password?' to reset or set a password, or use 'Sign in with Google' if this account uses Google Sign-In."
+          "Invalid email or password (or phone number). Please check your credentials, tap 'Forgot password?' to reset, or use 'Sign in with Google'."
 
         authCode == "ERROR_INVALID_EMAIL" ||
           raw.contains("invalid-email", ignoreCase = true) ->
-          "Please enter a valid email address."
+          "Please enter a valid email address or phone number."
 
         authCode == "ERROR_USER_DISABLED" ||
           raw.contains("user-disabled", ignoreCase = true) ->
-          "This admin account has been deactivated. Please contact the administrator."
+          "This account has been deactivated. Please contact the administrator."
 
         authCode == "ERROR_OPERATION_NOT_ALLOWED" ||
           raw.contains("operation-not-allowed", ignoreCase = true) ->
@@ -144,17 +147,27 @@ class LoginViewModel(
     _uiState.update { it.copy(rememberDevice = checked) }
   }
 
+  fun clearSubmitting() {
+    _uiState.update { it.copy(isSubmitting = false) }
+  }
+
   fun onForgotPasswordClick() {
-    val email = _uiState.value.identifier.trim()
-    if (role == UserRole.OWNER) {
-      if (email.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+    val rawId = _uiState.value.identifier.trim()
+    if (role == UserRole.OWNER || role == UserRole.RIDER) {
+      val isEmail = Patterns.EMAIL_ADDRESS.matcher(rawId).matches()
+      val isRiderPhone = role == UserRole.RIDER && PhoneNormalizer.isValidPhone(rawId)
+      if (!isEmail && !isRiderPhone) {
         _uiState.update {
           it.copy(
-            identifierErrorRes = R.string.err_owner_email_required,
+            identifierErrorRes = if (role == UserRole.OWNER) R.string.err_owner_email_required else R.string.err_rider_id_required,
             notice = AuthNotice(
               kind = AuthNoticeKind.WARNING,
               rawTitle = "Password Reset",
-              rawMessage = "Please enter your registered admin email address above first.",
+              rawMessage = if (role == UserRole.OWNER) {
+                "Please enter your registered admin email address above first."
+              } else {
+                "Please enter your registered rider email or phone number above first."
+              },
             ),
           )
         }
@@ -164,14 +177,19 @@ class LoginViewModel(
       _uiState.update { it.copy(isSubmitting = true, notice = null) }
       viewModelScope.launch {
         try {
-          requireFirebaseAuthRepository().sendPasswordResetEmail(email)
+          val resolvedEmail = if (isEmail) {
+            rawId.lowercase()
+          } else {
+            resolveRiderEmail(rawId)
+          }
+          requireFirebaseAuthRepository().sendPasswordResetEmail(resolvedEmail)
           _uiState.update {
             it.copy(
               isSubmitting = false,
               notice = AuthNotice(
                 kind = AuthNoticeKind.SUCCESS,
                 rawTitle = "Password Reset Sent",
-                rawMessage = "Password reset instructions have been sent to $email. Please check your inbox.",
+                rawMessage = "Password reset instructions have been sent to $resolvedEmail. Please check your inbox.",
               ),
             )
           }
@@ -190,14 +208,45 @@ class LoginViewModel(
         }
       }
     } else {
-      _uiState.update {
-        it.copy(
-          notice = AuthNotice(
-            kind = AuthNoticeKind.INFO,
-            titleRes = R.string.auth_phase_notice_title,
-            messageRes = R.string.auth_forgot_notice,
-          ),
-        )
+      if (Patterns.EMAIL_ADDRESS.matcher(rawId).matches()) {
+        _uiState.update { it.copy(isSubmitting = true, notice = null) }
+        viewModelScope.launch {
+          try {
+            requireFirebaseAuthRepository().sendPasswordResetEmail(rawId)
+            _uiState.update {
+              it.copy(
+                isSubmitting = false,
+                notice = AuthNotice(
+                  kind = AuthNoticeKind.SUCCESS,
+                  rawTitle = "Password Reset Sent",
+                  rawMessage = "Password reset instructions have been sent to $rawId. Please check your inbox.",
+                ),
+              )
+            }
+          } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            _uiState.update {
+              it.copy(
+                isSubmitting = false,
+                notice = AuthNotice(
+                  kind = AuthNoticeKind.ERROR,
+                  rawTitle = "Reset Failed",
+                  rawMessage = mapPasswordResetErrorMessage(e),
+                ),
+              )
+            }
+          }
+        }
+      } else {
+        _uiState.update {
+          it.copy(
+            notice = AuthNotice(
+              kind = AuthNoticeKind.INFO,
+              titleRes = R.string.auth_phase_notice_title,
+              messageRes = R.string.auth_forgot_notice,
+            ),
+          )
+        }
       }
     }
   }
@@ -218,7 +267,12 @@ class LoginViewModel(
     _uiState.update { it.copy(notice = null) }
   }
 
-  fun onSubmit() {
+  private suspend fun resolveRiderEmail(phoneRaw: String): String {
+    riderEmailResolver?.let { return it(phoneRaw) }
+    throw IllegalStateException("Phone lookup service is unavailable. Please sign in using your email address.")
+  }
+
+  fun onSubmit(onValidatedBeforeSignIn: (() -> Unit)? = null) {
     val current = _uiState.value
     if (current.isSubmitting) return
 
@@ -229,7 +283,7 @@ class LoginViewModel(
     }
     val secondaryError = when (role) {
       UserRole.CUSTOMER -> null
-      UserRole.RIDER -> Validators.validatePlantCode(current.secondaryCode, required = false)
+      UserRole.RIDER -> null
       UserRole.OWNER -> null
     }
     val passwordError = Validators.validatePassword(current.password)
@@ -246,41 +300,57 @@ class LoginViewModel(
       return
     }
 
+    onValidatedBeforeSignIn?.invoke()
     _uiState.update { it.copy(isSubmitting = true, notice = null) }
     viewModelScope.launch {
-      if (role == UserRole.OWNER) {
-        try {
-          val email = current.identifier.trim()
-          val pass = current.password
-          requireFirebaseAuthRepository().signInWithEmailAndPassword(email, pass)
-          _uiState.update { it.copy(isSubmitting = false) }
-        } catch (e: Exception) {
-          if (e is CancellationException) throw e
-          _uiState.update {
-            it.copy(
-              isSubmitting = false,
-              notice = AuthNotice(
-                kind = AuthNoticeKind.ERROR,
-                rawTitle = "Sign In Failed",
-                rawMessage = mapSignInErrorMessage(e),
-              ),
-            )
+      val rawIdentifier = current.identifier.trim()
+      val pass = current.password
+      try {
+        when (role) {
+          UserRole.OWNER -> {
+            requireFirebaseAuthRepository().signInWithEmailAndPassword(rawIdentifier.lowercase(), pass)
+            // Keep isSubmitting = true while AuthViewModel hydrates profile & navigates;
+            // screen clears it if an authErrorMessage arrives.
+          }
+
+          UserRole.RIDER -> {
+            val email = when {
+              Patterns.EMAIL_ADDRESS.matcher(rawIdentifier).matches() -> rawIdentifier.lowercase()
+              PhoneNormalizer.isValidPhone(rawIdentifier) -> resolveRiderEmail(rawIdentifier)
+              else -> throw IllegalArgumentException("Please sign in using your registered rider email address or phone number.")
+            }
+            requireFirebaseAuthRepository().signInWithEmailAndPassword(email, pass)
+            // Keep isSubmitting = true while AuthViewModel hydrates profile & navigates.
+          }
+
+          UserRole.CUSTOMER -> {
+            if (!Patterns.EMAIL_ADDRESS.matcher(rawIdentifier).matches()) {
+              _uiState.update {
+                it.copy(
+                  isSubmitting = false,
+                  notice = AuthNotice(
+                    kind = AuthNoticeKind.INFO,
+                    rawTitle = "Use Email or Google",
+                    rawMessage = "Please enter your registered email address with password, or tap 'Continue with Google' to sign in.",
+                  ),
+                )
+              }
+              return@launch
+            }
+            requireFirebaseAuthRepository().signInWithEmailAndPassword(rawIdentifier.lowercase(), pass)
           }
         }
-      } else {
-        when (
-          val outcome = authRepository.submitSignInPlaceholder(
-            role = role,
-            identifier = current.identifier.trim(),
-            secondaryCode = current.secondaryCode.trim(),
-            rememberDevice = current.rememberDevice,
+      } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        _uiState.update {
+          it.copy(
+            isSubmitting = false,
+            notice = AuthNotice(
+              kind = AuthNoticeKind.ERROR,
+              rawTitle = "Sign In Failed",
+              rawMessage = mapSignInErrorMessage(e),
+            ),
           )
-        ) {
-          is AuthSubmissionOutcome.PendingBackendIntegration -> {
-            _uiState.update {
-              it.copy(isSubmitting = false, notice = outcome.notice)
-            }
-          }
         }
       }
     }
@@ -288,6 +358,7 @@ class LoginViewModel(
 
   class Factory(
     private val role: UserRole,
+    private val appContext: Context? = null,
     private val authRepository: AuthRepository = PlaceholderAuthRepository(),
     private val firebaseAuthRepository: FirebaseAuthRepository? = null,
   ) : ViewModelProvider.Factory {
@@ -296,10 +367,21 @@ class LoginViewModel(
       require(modelClass.isAssignableFrom(LoginViewModel::class.java)) {
         "Unknown ViewModel class: ${modelClass.name}"
       }
+      val fbRepo = firebaseAuthRepository
+      val resolver: (suspend (String) -> String)? = if (appContext != null) {
+        { phoneRaw ->
+          val repo = fbRepo ?: FirebaseAuthRepository()
+          val db = FirebaseProvider.firestore(appContext)
+          repo.resolveRiderEmailByPhone(phoneRaw, db)
+        }
+      } else {
+        null
+      }
       return LoginViewModel(
         role = role,
         authRepository = authRepository,
-        firebaseAuthRepository = firebaseAuthRepository,
+        firebaseAuthRepository = fbRepo,
+        riderEmailResolver = resolver,
       ) as T
     }
   }

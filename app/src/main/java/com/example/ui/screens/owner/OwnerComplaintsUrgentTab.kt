@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -214,6 +216,11 @@ fun OwnerComplaintsUrgentTabContent(
     var note by rememberSaveable { mutableStateOf("") }
     AlertDialog(
       onDismissRequest = { resolveTarget = null },
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .widthIn(max = 480.dp),
       containerColor = MaterialTheme.colorScheme.surface,
       title = { Text("Resolve Complaint", fontWeight = FontWeight.Bold) },
       text = {

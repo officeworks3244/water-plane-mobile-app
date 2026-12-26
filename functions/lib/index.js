@@ -57,6 +57,31 @@ async function requireActiveOwnerOrAdmin(auth) {
     }
     return adminSnap.data();
 }
+function normalizePhoneForLookup(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed || trimmed.includes("@"))
+        return null;
+    let digits = trimmed.replace(/\D/g, "");
+    if (digits.startsWith("00")) {
+        digits = digits.slice(2);
+    }
+    if (digits.startsWith("920") && digits.length === 13) {
+        digits = "92" + digits.slice(3);
+    }
+    else if (digits.startsWith("92") && (digits.length === 11 || digits.length === 12)) {
+        // already canonical
+    }
+    else if (digits.startsWith("03") && digits.length === 11) {
+        digits = "92" + digits.slice(1);
+    }
+    else if (digits.startsWith("3") && digits.length === 10) {
+        digits = "92" + digits;
+    }
+    else if (digits.startsWith("0") && (digits.length === 10 || digits.length === 11)) {
+        digits = "92" + digits.slice(1);
+    }
+    return digits.length >= 7 && digits.length <= 15 ? digits : null;
+}
 /**
  * Trusted server-side Rider account provisioning without replacing the caller's Auth session.
  */
@@ -70,10 +95,19 @@ exports.createRiderAccount = (0, https_1.onCall)(async (request) => {
     const cleanEmail = String(data.email || "").trim().toLowerCase();
     const cleanName = String(data.fullName || "").trim();
     const cleanPass = String(data.temporaryPassword || "");
-    const phone = data.phone ? String(data.phone).trim() : null;
+    const cleanPhone = String(data.phone || "").trim();
+    const phoneKey = normalizePhoneForLookup(cleanPhone);
     const assignedArea = String(data.assignedArea || "").trim();
     if (!cleanName || !cleanEmail.includes("@") || cleanPass.length < 6) {
         throw new https_1.HttpsError("invalid-argument", "Provide valid name, email, and password (min 6 chars).");
+    }
+    if (!phoneKey) {
+        throw new https_1.HttpsError("invalid-argument", "Provide a valid phone number for rider sign-in.");
+    }
+    const lookupRef = db.collection("riderLoginLookup").doc(phoneKey);
+    const existingLookup = await lookupRef.get();
+    if (existingLookup.exists) {
+        throw new https_1.HttpsError("already-exists", "A rider account with this phone number already exists.");
     }
     let userRecord;
     try {
@@ -107,12 +141,18 @@ exports.createRiderAccount = (0, https_1.onCall)(async (request) => {
         uid,
         fullName: cleanName,
         email: cleanEmail,
-        phone,
+        phone: cleanPhone,
         assignedArea,
         accountStatus: "active",
         dutyStatus: "off_duty",
         loadedFullBottles: 0,
         createdAt: firestore_1.FieldValue.serverTimestamp(),
+        updatedAt: firestore_1.FieldValue.serverTimestamp(),
+    });
+    batch.set(lookupRef, {
+        email: cleanEmail,
+        riderUid: uid,
+        active: true,
         updatedAt: firestore_1.FieldValue.serverTimestamp(),
     });
     batch.set(db.collection("auditLogs").doc(), {

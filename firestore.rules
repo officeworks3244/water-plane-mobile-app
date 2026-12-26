@@ -132,6 +132,9 @@ service cloud.firestore {
         && isOptionalString(data, 'assignedRiderId', 128)
         && data.dailyBottleQuantity is int && data.dailyBottleQuantity >= 0 && data.dailyBottleQuantity <= 200
         && isOptionalString(data, 'preferredTimeSlot', 60)
+        && isOptionalString(data, 'defaultDeliveryInstructions', 180)
+        && isOptionalNumber(data, 'defaultLatitude', -90, 90)
+        && isOptionalNumber(data, 'defaultLongitude', -180, 180)
         && data.paymentPlan in ['daily', 'monthly']
         && (data.bottleRate is int || data.bottleRate is float) && data.bottleRate >= 0 && data.bottleRate <= 10000
         && data.accountStatus in ['active', 'pending', 'suspended']
@@ -165,6 +168,8 @@ service cloud.firestore {
         && isOptionalString(data, 'deliveryAddress', 240)
         && isOptionalString(data, 'deliveryArea', 80)
         && isOptionalString(data, 'deliveryLandmark', 100)
+        && isOptionalNumber(data, 'deliveryLatitude', -90, 90)
+        && isOptionalNumber(data, 'deliveryLongitude', -180, 180)
         && isOptionalString(data, 'deliveryDate', 20)
         && isOptionalString(data, 'previousDeliveryNote', 240)
         && data.status in ['pending', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']
@@ -185,6 +190,8 @@ service cloud.firestore {
         && isOptionalString(data, 'deliveryAddress', 240)
         && isOptionalString(data, 'deliveryArea', 80)
         && isOptionalString(data, 'deliveryLandmark', 100)
+        && isOptionalNumber(data, 'deliveryLatitude', -90, 90)
+        && isOptionalNumber(data, 'deliveryLongitude', -180, 180)
         && isOptionalString(data, 'deliveryDate', 20)
         && isOptionalString(data, 'previousDeliveryNote', 240)
         && isOptionalString(data, 'deliveryNote', 240)
@@ -499,7 +506,7 @@ service cloud.firestore {
           && incoming().bottleRate == 0
           && incoming().accountStatus == 'active'
           && incoming().keys().hasAll(['uid', 'fullName', 'email', 'dailyBottleQuantity', 'paymentPlan', 'bottleRate', 'accountStatus', 'createdAt', 'updatedAt'])
-          && incoming().keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'address', 'area', 'dailyBottleQuantity', 'preferredTimeSlot', 'paymentPlan', 'bottleRate', 'accountStatus', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'address', 'area', 'dailyBottleQuantity', 'preferredTimeSlot', 'defaultDeliveryInstructions', 'defaultLatitude', 'defaultLongitude', 'paymentPlan', 'bottleRate', 'accountStatus', 'createdAt', 'updatedAt'])
         )
       );
 
@@ -513,7 +520,8 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'fullName', 'phone', 'address', 'area', 'dailyBottleQuantity',
-            'preferredTimeSlot', 'paymentPlan', 'updatedAt'
+            'preferredTimeSlot', 'defaultDeliveryInstructions',
+            'defaultLatitude', 'defaultLongitude', 'paymentPlan', 'updatedAt'
           ])
         ) || (
           isOwner()
@@ -535,10 +543,12 @@ service cloud.firestore {
           && incoming().addressLine is string && incoming().addressLine.size() <= 160
           && incoming().area is string && incoming().area.size() >= 1 && incoming().area.size() <= 80
           && incoming().landmark is string && incoming().landmark.size() <= 100
+          && isOptionalNumber(incoming(), 'latitude', -90, 90)
+          && isOptionalNumber(incoming(), 'longitude', -180, 180)
           && incoming().isDefault is bool
           && isValidTimestamp(incoming().createdAt)
           && isValidTimestamp(incoming().updatedAt)
-          && incoming().keys().hasOnly(['uid', 'label', 'streetHouseNumber', 'addressLine', 'area', 'landmark', 'isDefault', 'createdAt', 'updatedAt']);
+          && incoming().keys().hasOnly(['uid', 'label', 'streetHouseNumber', 'addressLine', 'area', 'landmark', 'latitude', 'longitude', 'isDefault', 'createdAt', 'updatedAt']);
         allow update: if isSignedIn()
           && request.auth.uid == uid
           && isValidId(addressId)
@@ -549,9 +559,11 @@ service cloud.firestore {
           && incoming().addressLine is string && incoming().addressLine.size() <= 160
           && incoming().area is string && incoming().area.size() >= 1 && incoming().area.size() <= 80
           && incoming().landmark is string && incoming().landmark.size() <= 100
+          && isOptionalNumber(incoming(), 'latitude', -90, 90)
+          && isOptionalNumber(incoming(), 'longitude', -180, 180)
           && incoming().isDefault is bool
           && isValidTimestamp(incoming().updatedAt)
-          && incoming().keys().hasOnly(['uid', 'label', 'streetHouseNumber', 'addressLine', 'area', 'landmark', 'isDefault', 'createdAt', 'updatedAt']);
+          && incoming().keys().hasOnly(['uid', 'label', 'streetHouseNumber', 'addressLine', 'area', 'landmark', 'latitude', 'longitude', 'isDefault', 'createdAt', 'updatedAt']);
         allow delete: if isSignedIn() && request.auth.uid == uid && isValidId(addressId);
       }
 
@@ -606,6 +618,7 @@ service cloud.firestore {
           && incoming().keys().hasOnly([
             'customerId', 'branchId', 'bottleQuantity', 'timeSlot', 'notes',
             'customerDisplayName', 'deliveryAddress', 'deliveryArea', 'deliveryLandmark',
+            'deliveryLatitude', 'deliveryLongitude',
             'deliveryDate', 'previousDeliveryNote', 'status', 'createdAt', 'updatedAt'
           ])
         ) || isOwner()
@@ -975,6 +988,22 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(assignmentId) && (isOwner() || existing().riderId == request.auth.uid);
       allow list: if isOwner() || (isRider() && resource.data.riderId == request.auth.uid);
       allow create, update: if isOwner() && isValidId(assignmentId);
+      allow delete: if isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // RIDER LOGIN LOOKUP (phone-keyed single-doc get for rider sign-in; no public list)
+    // -------------------------------------------------------------------------
+    match /riderLoginLookup/{phoneKey} {
+      allow get: if isValidId(phoneKey);
+      allow list: if isOwner();
+      allow create, update: if isOwner() && isValidId(phoneKey)
+        && incoming().keys().hasAll(['email', 'riderUid', 'active'])
+        && incoming().keys().hasOnly(['email', 'riderUid', 'active', 'updatedAt'])
+        && incoming().email is string && incoming().email.size() > 3 && incoming().email.size() <= 160
+        && incoming().riderUid is string && isValidId(incoming().riderUid)
+        && incoming().active is bool
+        && isOptionalTimestamp(incoming(), 'updatedAt');
       allow delete: if isOwner();
     }
 

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -224,6 +225,13 @@ fun RiderDeliveryDetailsScreen(
             DetailInfoRow(Icons.Outlined.LocalShipping, strings.riderAreaLabel, item.area)
             if (item.landmark.isNotBlank()) {
               DetailInfoRow(Icons.Outlined.Place, strings.riderLandmarkLabel, item.landmark)
+            }
+            if (item.hasValidCoordinates) {
+              com.example.components.CoordinatesBadgeRow(
+                latitude = item.deliveryLatitude!!,
+                longitude = item.deliveryLongitude!!,
+                label = item.customerLabel,
+              )
             }
             if (item.deliveryDate.isNotBlank()) {
               DetailInfoRow(Icons.Outlined.CalendarToday, strings.riderDeliveryDateLabel, bidiLtr(item.deliveryDate, language))
@@ -479,6 +487,11 @@ fun RiderDeliveryDetailsScreen(
   if (showOutForDeliveryConfirm) {
     AlertDialog(
       onDismissRequest = { showOutForDeliveryConfirm = false },
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .widthIn(max = 480.dp),
       containerColor = MaterialTheme.colorScheme.surface,
       title = {
         Text(

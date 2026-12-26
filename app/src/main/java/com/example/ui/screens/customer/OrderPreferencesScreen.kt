@@ -1,5 +1,6 @@
 package com.example.ui.screens.customer
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -74,10 +75,14 @@ fun OrderPreferencesScreen(
   onSavePreferences: (PaymentPlan, Int, DeliveryTimeSlot) -> Unit,
   modifier: Modifier = Modifier,
   onManageAddresses: (() -> Unit)? = null,
+  onSavePreferencesWithInstructions: ((PaymentPlan, Int, DeliveryTimeSlot, String) -> Unit)? = null,
 ) {
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
   val focusManager = LocalFocusManager.current
+
+  BackHandler { onBack() }
+
   var selectedPlan by rememberSaveable(customerDoc.uid) {
     mutableStateOf(if (customerDoc.paymentPlan.lowercase() == "daily") PaymentPlan.DAILY else PaymentPlan.MONTHLY)
   }
@@ -87,7 +92,9 @@ fun OrderPreferencesScreen(
   var selectedSlot by rememberSaveable(customerDoc.uid) {
     mutableStateOf(DeliveryTimeSlot.fromStored(customerDoc.preferredTimeSlot))
   }
-  var instructionsPreview by rememberSaveable(customerDoc.uid) { mutableStateOf("") }
+  var instructionsPreview by rememberSaveable(customerDoc.uid, customerDoc.defaultDeliveryInstructions) {
+    mutableStateOf(customerDoc.defaultDeliveryInstructions.orEmpty())
+  }
   var qtyErr by rememberSaveable { mutableStateOf<Int?>(null) }
 
   val savedAddressDisplay = DeliveryAddressCodec.parseFromCustomerDoc(customerDoc)?.displaySummary()
@@ -98,7 +105,13 @@ fun OrderPreferencesScreen(
     focusManager.clearFocus()
     qtyErr = Validators.validateDailyQuantity(quantityText)
     if (qtyErr == null) {
-      onSavePreferences(selectedPlan, quantityText.trim().toInt(), selectedSlot)
+      val qty = quantityText.trim().toInt()
+      val cleanNote = instructionsPreview.trim().take(180)
+      if (onSavePreferencesWithInstructions != null) {
+        onSavePreferencesWithInstructions(selectedPlan, qty, selectedSlot, cleanNote)
+      } else {
+        onSavePreferences(selectedPlan, qty, selectedSlot)
+      }
     }
   }
 

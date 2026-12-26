@@ -60,6 +60,7 @@ import com.example.components.AquaAppBackground
 import com.example.components.AquaBackButton
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaLanguageSelector
+import com.example.components.AquaLogoLoadingOverlay
 import com.example.components.AquaNoticeBanner
 import com.example.components.AquaPrimaryButton
 import com.example.components.GoogleSignInButton
@@ -92,6 +93,9 @@ fun LoginScreenScaffold(
   modifier: Modifier = Modifier,
   onGoogleSignIn: (() -> Unit)? = null,
   isGoogleSignInLoading: Boolean = false,
+  showLogoLoader: Boolean = isSubmitting || isGoogleSignInLoading,
+  logoLoaderMessage: String? = null,
+  showAuthInfoBanner: Boolean = true,
   authErrorMessage: String? = null,
   footerContent: (@Composable ColumnScope.() -> Unit)? = null,
   formFields: @Composable ColumnScope.() -> Unit,
@@ -233,12 +237,14 @@ fun LoginScreenScaffold(
                 .fillMaxWidth()
                 .padding(cardPadding),
             ) {
-              AquaNoticeBanner(
-                kind = AuthNoticeKind.INFO,
-                title = strings.authNoticeTitle,
-                message = strings.authNoticeBody,
-                testTag = "auth_phase_banner",
-              )
+              if (showAuthInfoBanner) {
+                AquaNoticeBanner(
+                  kind = AuthNoticeKind.INFO,
+                  title = strings.authNoticeTitle,
+                  message = strings.authNoticeBody,
+                  testTag = "auth_phase_banner",
+                )
+              }
 
               if (authErrorMessage != null) {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -404,6 +410,16 @@ fun LoginScreenScaffold(
 
           Spacer(modifier = Modifier.height(16.dp))
         }
+      }
+
+      AnimatedVisibility(
+        visible = showLogoLoader,
+        enter = fadeIn(),
+        exit = fadeOut(),
+      ) {
+        AquaLogoLoadingOverlay(
+          message = logoLoaderMessage ?: strings.authSigningInLoader,
+        )
       }
     }
   }

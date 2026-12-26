@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +50,9 @@ fun CustomerLoginScreen(
   onSwitchRole: () -> Unit,
   modifier: Modifier = Modifier,
   onGoogleSignIn: (() -> Unit)? = null,
+  onBeforeEmailSignIn: (() -> Unit)? = null,
   isGoogleSignInLoading: Boolean = false,
+  isHydratingSession: Boolean = false,
   authErrorMessage: String? = null,
   onNavigateToRegister: (() -> Unit)? = null,
   viewModel: LoginViewModel = viewModel(factory = LoginViewModel.Factory(UserRole.CUSTOMER)),
@@ -57,6 +60,12 @@ fun CustomerLoginScreen(
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val extended = AquaFlowThemeTokens.extended
   val focusManager = LocalFocusManager.current
+
+  LaunchedEffect(authErrorMessage) {
+    if (!authErrorMessage.isNullOrBlank()) {
+      viewModel.clearSubmitting()
+    }
+  }
 
   LoginScreenScaffold(
     roleBadge = localizedString(R.string.role_customer_badge),
@@ -76,10 +85,12 @@ fun CustomerLoginScreen(
     onDismissNotice = viewModel::onDismissNotice,
     onSubmit = {
       focusManager.clearFocus()
-      viewModel.onSubmit()
+      viewModel.onSubmit(onValidatedBeforeSignIn = onBeforeEmailSignIn)
     },
     onGoogleSignIn = onGoogleSignIn,
     isGoogleSignInLoading = isGoogleSignInLoading,
+    showLogoLoader = uiState.isSubmitting || isGoogleSignInLoading || isHydratingSession,
+    showAuthInfoBanner = false,
     authErrorMessage = authErrorMessage,
     modifier = modifier,
     footerContent = {
@@ -143,7 +154,7 @@ fun CustomerLoginScreen(
       keyboardActions = KeyboardActions(
         onDone = {
           focusManager.clearFocus()
-          viewModel.onSubmit()
+          viewModel.onSubmit(onValidatedBeforeSignIn = onBeforeEmailSignIn)
         },
       ),
       accentColor = extended.customerAccent,

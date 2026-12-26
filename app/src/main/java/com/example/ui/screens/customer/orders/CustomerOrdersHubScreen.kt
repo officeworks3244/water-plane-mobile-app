@@ -50,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -66,6 +65,11 @@ import com.example.components.ProfileStatusBanner
 import com.example.components.SavedAddressPicker
 import com.example.components.SectionCard
 import com.example.components.adaptiveHorizontalPadding
+import com.example.localization.LocalAppLanguage
+import com.example.localization.LocalAppStrings
+import com.example.localization.bidiLtr
+import com.example.localization.displayTimeSlot
+import com.example.localization.localizedString
 import com.example.models.AuthNoticeKind
 import com.example.models.CustomerProfileDoc
 import com.example.models.DeliveryAddress
@@ -106,6 +110,8 @@ fun CustomerOrdersHubScreen(
   modifier: Modifier = Modifier,
 ) {
   val extended = AquaFlowThemeTokens.extended
+  val strings = LocalAppStrings.current
+  val language = LocalAppLanguage.current
   val focusManager = LocalFocusManager.current
 
   val todayIso = remember {
@@ -119,14 +125,20 @@ fun CustomerOrdersHubScreen(
 
   val defaultQty = (customerDoc?.dailyBottleQuantity ?: 2L).coerceIn(1L, 200L).toString()
   val defaultSlot = DeliveryTimeSlot.fromStored(customerDoc?.preferredTimeSlot)
-  val defaultPlanLabel = if (customerDoc?.paymentPlan?.lowercase() == "daily") "Daily Plan" else "Monthly Plan"
+  val defaultInstructions = customerDoc?.defaultDeliveryInstructions.orEmpty().trim()
+  val defaultPlanLabel = if (customerDoc?.paymentPlan?.lowercase() == "daily") {
+    strings.prefsPlanDailyTitle
+  } else {
+    strings.prefsPlanMonthlyTitle
+  }
 
   var quantityText by rememberSaveable(customerDoc?.uid, defaultQty) { mutableStateOf(defaultQty) }
   var selectedDateIso by rememberSaveable { mutableStateOf(todayIso) }
-  var selectedSlot by rememberSaveable(customerDoc?.uid) { mutableStateOf(defaultSlot) }
+  var selectedSlot by rememberSaveable(customerDoc?.uid, defaultSlot.name) { mutableStateOf<DeliveryTimeSlot?>(defaultSlot) }
   var selectedAddressId by rememberSaveable { mutableStateOf<String?>(savedAddresses.firstOrNull()?.id) }
-  var noteText by rememberSaveable { mutableStateOf("") }
+  var noteText by rememberSaveable(customerDoc?.uid, defaultInstructions) { mutableStateOf(defaultInstructions) }
   var qtyErr by rememberSaveable { mutableStateOf<Int?>(null) }
+  var slotErr by rememberSaveable { mutableStateOf<String?>(null) }
   var noteErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var showDatePicker by remember { mutableStateOf(false) }
 
@@ -140,17 +152,19 @@ fun CustomerOrdersHubScreen(
   fun handleSubmit() {
     focusManager.clearFocus()
     qtyErr = Validators.validateDailyQuantity(quantityText)
+    slotErr = if (selectedSlot == null) strings.ordersSlotRequiredError else null
     val previewFormatted = OrderNotesCodec.format(selectedDateIso, resolvedAddressText, noteText)
     noteErr = Validators.validateCombinedNoteLength(previewFormatted.length)
-    if (qtyErr == null && noteErr == null) {
+    val chosenSlot = selectedSlot
+    if (qtyErr == null && slotErr == null && noteErr == null && chosenSlot != null) {
       onSubmitOrder(
         quantityText.trim().toInt(),
         selectedDateIso,
-        selectedSlot.label,
+        chosenSlot.label,
         resolvedAddressText,
         noteText.trim(),
       )
-      noteText = ""
+      noteText = defaultInstructions
     }
   }
 
@@ -168,18 +182,25 @@ fun CustomerOrdersHubScreen(
     ) {
     // Header
     item {
-      Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-          text = stringResource(R.string.orders_hub_title),
-          style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-          color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-          text = stringResource(R.string.orders_hub_subtitle),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, extended.subtleBorder),
+      ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+          Text(
+            text = localizedString(R.string.orders_hub_title),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Spacer(modifier = Modifier.height(4.dp))
+          Text(
+            text = localizedString(R.string.orders_hub_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
     }
 
@@ -187,8 +208,8 @@ fun CustomerOrdersHubScreen(
       item {
         AquaNoticeBanner(
           kind = AuthNoticeKind.PENDING_INTEGRATION,
-          title = stringResource(R.string.orders_signin_required_title),
-          message = stringResource(R.string.orders_signin_required_body),
+          title = localizedString(R.string.orders_signin_required_title),
+          message = localizedString(R.string.orders_signin_required_body),
           testTag = "orders_preview_notice",
         )
       }
@@ -207,25 +228,30 @@ fun CustomerOrdersHubScreen(
     // Current Regular Delivery Configuration
     item {
       SectionCard(
-        title = stringResource(R.string.orders_config_section),
+        title = localizedString(R.string.orders_config_section),
         icon = Icons.Outlined.CalendarMonth,
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          ConfigLine("Delivery Plan", defaultPlanLabel)
-          ConfigLine("Daily Quantity", "$defaultQty × 19L bottles")
-          ConfigLine("Preferred Time", "${defaultSlot.label} (${defaultSlot.windowHint})")
+          ConfigLine(localizedString(R.string.prefs_plan_section), defaultPlanLabel)
+          ConfigLine(localizedString(R.string.bottle_daily_qty), bidiLtr("$defaultQty × 19L", language))
           ConfigLine(
-            "Delivery Address",
-            resolvedAddressText.ifBlank { "Add your address in Profile" },
+            localizedString(R.string.prefs_slot_section),
+            strings.displayTimeSlot(defaultSlot.wireValue, language),
+          )
+          ConfigLine(
+            localizedString(R.string.profile_address_label),
+            resolvedAddressText.ifBlank { strings.prefsNoAddressYet },
           )
           if (isAuthenticated) {
             Spacer(modifier = Modifier.height(2.dp))
             TextButton(
               onClick = onOpenPreferences,
-              modifier = Modifier.testTag("orders_manage_prefs_button"),
+              modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("orders_manage_prefs_button"),
             ) {
               Text(
-                text = stringResource(R.string.orders_config_manage_cta),
+                text = localizedString(R.string.orders_config_manage_cta),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.primary,
               )
@@ -239,11 +265,19 @@ fun CustomerOrdersHubScreen(
     if (isAuthenticated) {
       item {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            text = stringResource(R.string.orders_active_section),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onBackground,
-          )
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, extended.subtleBorder),
+          ) {
+            Text(
+              text = localizedString(R.string.orders_active_section),
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+          }
           if (activeOrder != null) {
             OrderSummaryCard(
               item = activeOrder,
@@ -262,7 +296,7 @@ fun CustomerOrdersHubScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
               ) {
                 Text(
-                  text = stringResource(R.string.orders_no_active),
+                  text = localizedString(R.string.orders_no_active),
                   style = MaterialTheme.typography.bodyMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                   modifier = Modifier.weight(1f),
@@ -280,22 +314,22 @@ fun CustomerOrdersHubScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           OrderNavTile(
             icon = Icons.Outlined.History,
-            title = stringResource(R.string.orders_history_tile_title),
-            subtitle = stringResource(R.string.orders_history_tile_sub),
+            title = localizedString(R.string.orders_history_tile_title),
+            subtitle = localizedString(R.string.orders_history_tile_sub),
             onClick = onOpenOrderHistory,
             testTag = "orders_open_history_tile",
           )
           OrderNavTile(
             icon = Icons.Outlined.Bolt,
-            title = stringResource(R.string.orders_urgent_tile_title),
-            subtitle = stringResource(R.string.orders_urgent_tile_sub),
+            title = localizedString(R.string.orders_urgent_tile_title),
+            subtitle = localizedString(R.string.orders_urgent_tile_sub),
             onClick = onOpenUrgentRequest,
             testTag = "orders_open_urgent_tile",
           )
           OrderNavTile(
             icon = Icons.Outlined.Tune,
-            title = stringResource(R.string.orders_prefs_tile_title),
-            subtitle = stringResource(R.string.orders_prefs_tile_sub),
+            title = localizedString(R.string.orders_prefs_tile_title),
+            subtitle = localizedString(R.string.orders_prefs_tile_sub),
             onClick = onOpenPreferences,
             testTag = "orders_open_prefs_tile",
           )
@@ -306,7 +340,7 @@ fun CustomerOrdersHubScreen(
     // Place New Water Bottle Order Form
     item {
       SectionCard(
-        title = stringResource(R.string.orders_place_new_title),
+        title = localizedString(R.string.orders_place_new_title),
         icon = Icons.Outlined.WaterDrop,
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -316,12 +350,12 @@ fun CustomerOrdersHubScreen(
               quantityText = it
               qtyErr = null
             },
-            errorText = qtyErr?.let { stringResource(it) },
+            errorText = qtyErr?.let { localizedString(it) },
           )
 
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-              text = stringResource(R.string.orders_date_label),
+              text = localizedString(R.string.orders_date_label),
               style = MaterialTheme.typography.titleSmall,
               color = MaterialTheme.colorScheme.onSurface,
             )
@@ -336,14 +370,24 @@ fun CustomerOrdersHubScreen(
 
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-              text = stringResource(R.string.prefs_slot_section),
+              text = localizedString(R.string.prefs_slot_section),
               style = MaterialTheme.typography.titleSmall,
               color = MaterialTheme.colorScheme.onSurface,
             )
             DeliveryTimeSlotSelector(
-              selectedSlot = selectedSlot,
-              onSelectSlot = { selectedSlot = it },
+              selectedSlot = selectedSlot ?: defaultSlot,
+              onSelectSlot = {
+                selectedSlot = it
+                slotErr = null
+              },
             )
+            if (!slotErr.isNullOrBlank()) {
+              Text(
+                text = slotErr.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+              )
+            }
           }
 
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -353,7 +397,7 @@ fun CustomerOrdersHubScreen(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Text(
-                text = stringResource(R.string.orders_address_select_label),
+                text = localizedString(R.string.orders_address_select_label),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
@@ -364,7 +408,7 @@ fun CustomerOrdersHubScreen(
                   modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                   Text(
-                    text = "Manage",
+                    text = localizedString(R.string.orders_config_manage_cta),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary,
                   )
@@ -380,7 +424,7 @@ fun CustomerOrdersHubScreen(
             } else {
               Text(
                 text = if (resolvedAddressText.isNotBlank()) resolvedAddressText
-                else "No saved address yet. Please add one in Delivery Addresses.",
+                else strings.prefsNoAddressYet,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -388,27 +432,34 @@ fun CustomerOrdersHubScreen(
           }
 
           AquaTextField(
-            label = stringResource(R.string.orders_note_label),
+            label = localizedString(R.string.orders_note_label),
             value = noteText,
             onValueChange = {
               noteText = it
               noteErr = null
             },
-            placeholder = stringResource(R.string.orders_note_placeholder),
+            placeholder = localizedString(R.string.orders_note_placeholder),
             leadingIcon = Icons.Outlined.Notes,
-            errorText = noteErr?.let { stringResource(it) },
+            errorText = noteErr?.let { localizedString(it) },
             singleLine = false,
             testTag = "order_note_input",
           )
+          if (defaultInstructions.isNotBlank()) {
+            Text(
+              text = strings.ordersDefaultInstructionsApplied,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
 
           AquaNoticeBanner(
             kind = AuthNoticeKind.INFO,
-            title = "Bottle Pricing",
-            message = stringResource(R.string.orders_rate_protected_note),
+            title = strings.prefsBottlePricingTitle,
+            message = localizedString(R.string.orders_rate_protected_note),
           )
 
           AquaPrimaryButton(
-            text = stringResource(R.string.orders_submit_cta),
+            text = localizedString(R.string.orders_submit_cta),
             onClick = ::handleSubmit,
             enabled = isAuthenticated,
             isLoading = isSubmitting,
@@ -437,13 +488,17 @@ fun CustomerOrdersHubScreen(
             }
             showDatePicker = false
           },
+          modifier = Modifier.heightIn(min = 48.dp),
         ) {
-          Text("Select")
+          Text(localizedString(R.string.addresses_save_cta))
         }
       },
       dismissButton = {
-        TextButton(onClick = { showDatePicker = false }) {
-          Text("Cancel")
+        TextButton(
+          onClick = { showDatePicker = false },
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+          Text(localizedString(R.string.addresses_cancel_cta))
         }
       },
     ) {

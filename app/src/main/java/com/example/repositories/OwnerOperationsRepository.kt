@@ -21,6 +21,7 @@ import com.example.models.RiderLocationDoc
 import com.example.models.RiderProfileDoc
 import com.example.models.UrgentRequestDoc
 import com.example.models.formatDateOnly
+import com.example.utils.PhoneNormalizer
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
@@ -59,6 +60,7 @@ interface OwnerOperationsRepository {
     phone: String?,
     assignedArea: String,
     existingRiderEmails: Set<String>,
+    existingRiderPhones: Set<String> = emptySet(),
   ): Result<CreatedRiderCredentialHandoff>
 
   suspend fun updateRiderProfile(
@@ -173,18 +175,29 @@ class FirestoreOwnerOperationsRepository(
     phone: String?,
     assignedArea: String,
     existingRiderEmails: Set<String>,
+    existingRiderPhones: Set<String>,
   ): Result<CreatedRiderCredentialHandoff> {
     var secondaryApp: FirebaseApp? = null
     return try {
       val actorUid = requireActorUid()
       val cleanName = fullName.trim()
       val cleanEmail = email.trim().lowercase()
+      val cleanPhone = phone?.trim().orEmpty()
+      val phoneKey = PhoneNormalizer.normalizeForLookup(cleanPhone)
       val cleanArea = assignedArea.trim()
       require(cleanName.length in 2..100) { "Enter a valid rider full name." }
       require(cleanEmail.contains("@") && cleanEmail.contains(".")) { "Enter a valid rider email address." }
+      require(phoneKey != null) { "Enter a valid rider phone number (required for phone sign-in)." }
       require(temporaryPassword.length >= 6) { "Temporary password must be at least 6 characters." }
       if (existingRiderEmails.any { it.trim().lowercase() == cleanEmail }) {
         return Result.failure(IllegalArgumentException("A rider account with email $cleanEmail already exists."))
+      }
+      if (existingRiderPhones.any { PhoneNormalizer.normalizeForLookup(it) == phoneKey }) {
+        return Result.failure(IllegalArgumentException("A rider account with phone number $cleanPhone already exists."))
+      }
+      val existingLookup = db.collection(FirestoreCollections.RIDER_LOGIN_LOOKUP).document(phoneKey).get().await()
+      if (existingLookup.exists()) {
+        return Result.failure(IllegalArgumentException("This phone number is already linked to another rider account."))
       }
 
       val options = FirebaseApp.getInstance().options
@@ -219,14 +232,23 @@ class FirestoreOwnerOperationsRepository(
           "uid" to uid,
           "fullName" to cleanName,
           "email" to cleanEmail,
-          "phone" to phone?.trim()?.take(32)?.ifBlank { null },
+          "phone" to cleanPhone.take(32),
           "assignedArea" to cleanArea.take(100),
           "accountStatus" to "active",
           "dutyStatus" to "off_duty",
           "loadedFullBottles" to 0L,
           "createdAt" to FieldValue.serverTimestamp(),
           "updatedAt" to FieldValue.serverTimestamp(),
-        ).filterValues { it != null },
+        ),
+      )
+      batch.set(
+        db.collection(FirestoreCollections.RIDER_LOGIN_LOOKUP).document(phoneKey),
+        mapOf(
+          "email" to cleanEmail,
+          "riderUid" to uid,
+          "active" to true,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        ),
       )
       batch.commit().await()
 
@@ -235,7 +257,7 @@ class FirestoreOwnerOperationsRepository(
         action = "create_rider",
         targetCollection = FirestoreCollections.RIDERS,
         targetId = uid,
-        summary = "Created rider account $cleanEmail ($cleanName)",
+        summary = "Created rider account $cleanEmail ($cleanName, $cleanPhone)",
       )
 
       Result.success(
@@ -265,22 +287,58 @@ class FirestoreOwnerOperationsRepository(
     assignedArea: String,
   ): Result<Unit> = try {
     val actorUid = requireActorUid()
-    require(uid.isNotBlank() && fullName.isNotBlank()) { "Rider UID and name are required." }
-    db.collection(FirestoreCollections.RIDERS).document(uid).update(
+    val cleanName = fullName.trim()
+    val cleanPhone = phone?.trim().orEmpty()
+    val newPhoneKey = PhoneNormalizer.normalizeForLookup(cleanPhone)
+    require(uid.isNotBlank() && cleanName.length in 2..100) { "Rider UID and valid name are required." }
+    require(newPhoneKey != null) { "Enter a valid rider phone number (required for phone sign-in)." }
+
+    val riderRef = db.collection(FirestoreCollections.RIDERS).document(uid)
+    val currentSnap = riderRef.get().await()
+    val currentEmail = currentSnap.getString("email")?.trim()?.lowercase().orEmpty()
+    val oldPhoneKey = PhoneNormalizer.normalizeForLookup(currentSnap.getString("phone"))
+    val isActive = currentSnap.getString("accountStatus").let { it == null || it.equals("active", ignoreCase = true) }
+
+    if (newPhoneKey != oldPhoneKey) {
+      val dupSnap = db.collection(FirestoreCollections.RIDER_LOGIN_LOOKUP).document(newPhoneKey).get().await()
+      if (dupSnap.exists() && dupSnap.getString("riderUid") != uid) {
+        return Result.failure(IllegalArgumentException("This phone number is already linked to another rider account."))
+      }
+    }
+
+    val batch = db.batch()
+    batch.update(
+      riderRef,
       mapOf(
-        "fullName" to fullName.trim().take(100),
-        "phone" to phone?.trim()?.take(32)?.ifBlank { null },
+        "fullName" to cleanName.take(100),
+        "phone" to cleanPhone.take(32),
         "assignedArea" to assignedArea.trim().take(100),
         "updatedAt" to FieldValue.serverTimestamp(),
       ),
-    ).await()
-    db.collection(FirestoreCollections.USERS).document(uid).update(
+    )
+    batch.update(
+      db.collection(FirestoreCollections.USERS).document(uid),
       mapOf(
-        "fullName" to fullName.trim().take(100),
+        "fullName" to cleanName.take(100),
         "updatedAt" to FieldValue.serverTimestamp(),
       ),
-    ).await()
-    writeAuditLog(actorUid, "update_rider", FirestoreCollections.RIDERS, uid, "Updated rider profile $fullName")
+    )
+    if (oldPhoneKey != null && oldPhoneKey != newPhoneKey) {
+      batch.delete(db.collection(FirestoreCollections.RIDER_LOGIN_LOOKUP).document(oldPhoneKey))
+    }
+    if (currentEmail.contains("@")) {
+      batch.set(
+        db.collection(FirestoreCollections.RIDER_LOGIN_LOOKUP).document(newPhoneKey),
+        mapOf(
+          "email" to currentEmail,
+          "riderUid" to uid,
+          "active" to isActive,
+          "updatedAt" to FieldValue.serverTimestamp(),
+        ),
+      )
+    }
+    batch.commit().await()
+    writeAuditLog(actorUid, "update_rider", FirestoreCollections.RIDERS, uid, "Updated rider profile $cleanName")
     Result.success(Unit)
   } catch (e: CancellationException) {
     throw e
@@ -292,12 +350,32 @@ class FirestoreOwnerOperationsRepository(
   override suspend fun updateRiderStatus(uid: String, newStatus: String): Result<Unit> = try {
     val actorUid = requireActorUid()
     val allowed = if (newStatus.equals("active", ignoreCase = true)) "active" else "inactive"
-    db.collection(FirestoreCollections.RIDERS).document(uid).update(
+    val riderRef = db.collection(FirestoreCollections.RIDERS).document(uid)
+    val riderSnap = riderRef.get().await()
+    val phoneKey = PhoneNormalizer.normalizeForLookup(riderSnap.getString("phone"))
+    val riderEmail = riderSnap.getString("email")?.trim()?.lowercase().orEmpty()
+
+    val batch = db.batch()
+    batch.update(
+      riderRef,
       mapOf("accountStatus" to allowed, "updatedAt" to FieldValue.serverTimestamp()),
-    ).await()
-    db.collection(FirestoreCollections.USERS).document(uid).update(
+    )
+    batch.update(
+      db.collection(FirestoreCollections.USERS).document(uid),
       mapOf("accountStatus" to allowed, "updatedAt" to FieldValue.serverTimestamp()),
-    ).await()
+    )
+    if (phoneKey != null && riderEmail.contains("@")) {
+      batch.set(
+        db.collection(FirestoreCollections.RIDER_LOGIN_LOOKUP).document(phoneKey),
+        mapOf(
+          "email" to riderEmail,
+          "riderUid" to uid,
+          "active" to (allowed == "active"),
+          "updatedAt" to FieldValue.serverTimestamp(),
+        ),
+      )
+    }
+    batch.commit().await()
     writeAuditLog(actorUid, "update_rider_status", FirestoreCollections.RIDERS, uid, "Set rider status to $allowed")
     Result.success(Unit)
   } catch (e: CancellationException) {
@@ -375,10 +453,25 @@ class FirestoreOwnerOperationsRepository(
   ): Result<Unit> = try {
     val actorUid = requireActorUid()
     val assignId = "${customer.uid}_${rider.uid}"
-    db.collection(FirestoreCollections.CUSTOMERS).document(customer.uid).update(
+    val prevSnap = db.collection(FirestoreCollections.CUSTOMER_RIDER_ASSIGNMENTS)
+      .whereEqualTo("customerId", customer.uid)
+      .get()
+      .await()
+    val batch = db.batch()
+    prevSnap.documents.forEach { doc ->
+      if (doc.id != assignId && doc.getBoolean("activeFlag") == true) {
+        batch.update(
+          doc.reference,
+          mapOf("activeFlag" to false, "updatedAt" to FieldValue.serverTimestamp()),
+        )
+      }
+    }
+    batch.update(
+      db.collection(FirestoreCollections.CUSTOMERS).document(customer.uid),
       mapOf("assignedRiderId" to rider.uid, "updatedAt" to FieldValue.serverTimestamp()),
-    ).await()
-    db.collection(FirestoreCollections.CUSTOMER_RIDER_ASSIGNMENTS).document(assignId).set(
+    )
+    batch.set(
+      db.collection(FirestoreCollections.CUSTOMER_RIDER_ASSIGNMENTS).document(assignId),
       mapOf(
         "customerId" to customer.uid,
         "customerName" to customer.fullName.ifBlank { customer.email },
@@ -391,7 +484,8 @@ class FirestoreOwnerOperationsRepository(
         "updatedAt" to FieldValue.serverTimestamp(),
       ),
       SetOptions.merge(),
-    ).await()
+    )
+    batch.commit().await()
     writeAuditLog(actorUid, "assign_customer_rider", FirestoreCollections.CUSTOMER_RIDER_ASSIGNMENTS, assignId, "Assigned ${customer.fullName} to ${rider.fullName}")
     Result.success(Unit)
   } catch (e: CancellationException) {
@@ -407,11 +501,24 @@ class FirestoreOwnerOperationsRepository(
     // Deterministic delivery ID per order protects against duplicate delivery docs
     val deliveryRef = db.collection(FirestoreCollections.DELIVERIES).document("del_${order.id}")
     db.runTransaction { tx ->
+      // CRITICAL: All Firestore transaction reads MUST execute before any writes.
       val ordSnap = tx.get(orderRef)
+      val delSnap = tx.get(deliveryRef)
+
       val currentStatus = ordSnap.getString("status").orEmpty()
       if (currentStatus == "delivered" || currentStatus == "cancelled") {
         throw IllegalStateException("Order is already $currentStatus and cannot be reassigned.")
       }
+      val resolvedDate = order.deliveryDate ?: ordSnap.getString("deliveryDate") ?: formatDateOnly(System.currentTimeMillis())
+      val resolvedAddress = order.deliveryAddress?.takeIf { it.isNotBlank() } ?: ordSnap.getString("deliveryAddress").orEmpty()
+      val resolvedArea = order.deliveryArea?.takeIf { it.isNotBlank() } ?: ordSnap.getString("deliveryArea").orEmpty()
+      val resolvedLandmark = order.deliveryLandmark?.takeIf { it.isNotBlank() } ?: ordSnap.getString("deliveryLandmark").orEmpty()
+      val resolvedSlot = order.timeSlot.ifBlank { ordSnap.getString("timeSlot").orEmpty() }
+      val resolvedCustomerName = order.customerDisplayName?.takeIf { it.isNotBlank() } ?: ordSnap.getString("customerDisplayName").orEmpty()
+      val resolvedQty = if (order.bottleQuantity > 0L) order.bottleQuantity else (ordSnap.getLong("bottleQuantity") ?: 1L)
+      val resolvedLat = order.deliveryLatitude ?: ordSnap.getDouble("deliveryLatitude")
+      val resolvedLng = order.deliveryLongitude ?: ordSnap.getDouble("deliveryLongitude")
+
       tx.update(
         orderRef,
         mapOf(
@@ -420,34 +527,52 @@ class FirestoreOwnerOperationsRepository(
           "updatedAt" to FieldValue.serverTimestamp(),
         ),
       )
-      if (!tx.get(deliveryRef).exists()) {
+
+      if (!delSnap.exists()) {
         // Strictly sanitized snapshot: NO phone, email, bottleRate, or financial balance
-        tx.set(
-          deliveryRef,
-          mapOf(
-            "customerId" to order.customerId,
-            "riderId" to rider.uid,
-            "orderId" to order.id,
-            "requestedQuantity" to order.bottleQuantity,
-            "bottlesDelivered" to 0L,
-            "emptiesCollected" to 0L,
-            "extraFullBottles" to 0L,
-            "timeSlot" to order.timeSlot,
-            "customerDisplayName" to order.customerDisplayName.orEmpty(),
-            "deliveryAddress" to order.deliveryAddress.orEmpty(),
-            "deliveryArea" to order.deliveryArea.orEmpty(),
-            "deliveryLandmark" to order.deliveryLandmark.orEmpty(),
-            "deliveryDate" to (order.deliveryDate ?: formatDateOnly(System.currentTimeMillis())),
-            "status" to "scheduled",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp(),
-          ),
+        val deliveryPayload = mutableMapOf<String, Any>(
+          "customerId" to order.customerId,
+          "riderId" to rider.uid,
+          "orderId" to order.id,
+          "requestedQuantity" to resolvedQty,
+          "bottlesDelivered" to 0L,
+          "emptiesCollected" to 0L,
+          "extraFullBottles" to 0L,
+          "timeSlot" to resolvedSlot,
+          "customerDisplayName" to resolvedCustomerName,
+          "deliveryAddress" to resolvedAddress,
+          "deliveryArea" to resolvedArea,
+          "deliveryLandmark" to resolvedLandmark,
+          "deliveryDate" to resolvedDate,
+          "status" to "scheduled",
+          "createdAt" to FieldValue.serverTimestamp(),
+          "updatedAt" to FieldValue.serverTimestamp(),
         )
+        if (com.example.models.DeliveryCoordinates.isValid(resolvedLat, resolvedLng)) {
+          deliveryPayload["deliveryLatitude"] = resolvedLat!!
+          deliveryPayload["deliveryLongitude"] = resolvedLng!!
+        }
+        tx.set(deliveryRef, deliveryPayload)
       } else {
-        tx.update(
-          deliveryRef,
-          mapOf("riderId" to rider.uid, "updatedAt" to FieldValue.serverTimestamp()),
+        val existingDelStatus = delSnap.getString("status").orEmpty()
+        val updatePayload = mutableMapOf<String, Any>(
+          "riderId" to rider.uid,
+          "updatedAt" to FieldValue.serverTimestamp(),
         )
+        if (existingDelStatus == "scheduled" || existingDelStatus == "out_for_delivery" || existingDelStatus.isBlank()) {
+          updatePayload["requestedQuantity"] = resolvedQty
+          updatePayload["timeSlot"] = resolvedSlot
+          updatePayload["customerDisplayName"] = resolvedCustomerName
+          updatePayload["deliveryAddress"] = resolvedAddress
+          updatePayload["deliveryArea"] = resolvedArea
+          updatePayload["deliveryLandmark"] = resolvedLandmark
+          updatePayload["deliveryDate"] = resolvedDate
+          if (com.example.models.DeliveryCoordinates.isValid(resolvedLat, resolvedLng)) {
+            updatePayload["deliveryLatitude"] = resolvedLat!!
+            updatePayload["deliveryLongitude"] = resolvedLng!!
+          }
+        }
+        tx.update(deliveryRef, updatePayload)
       }
     }.await()
     writeAuditLog(actorUid, "assign_order", FirestoreCollections.ORDERS, order.id, "Assigned order ${order.id} to ${rider.fullName}")

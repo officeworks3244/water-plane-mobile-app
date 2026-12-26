@@ -1,7 +1,7 @@
 package com.example.ui.screens.customer.orders
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.ButtonDefaults
@@ -34,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -47,6 +45,11 @@ import com.example.components.OrderStatusBadge
 import com.example.components.ProfileStatusBanner
 import com.example.components.SectionCard
 import com.example.components.adaptiveHorizontalPadding
+import com.example.localization.LocalAppLanguage
+import com.example.localization.LocalAppStrings
+import com.example.localization.bidiLtr
+import com.example.localization.displayTimeSlot
+import com.example.localization.localizedString
 import com.example.models.AuthNoticeKind
 import com.example.models.OrderListItem
 import com.example.ui.theme.AquaFlowThemeTokens
@@ -68,7 +71,11 @@ fun OrderDetailsScreen(
   modifier: Modifier = Modifier,
 ) {
   val extended = AquaFlowThemeTokens.extended
+  val strings = LocalAppStrings.current
+  val language = LocalAppLanguage.current
   var showCancelDialog by rememberSaveable { mutableStateOf(false) }
+
+  BackHandler { onBack() }
 
   AquaAppBackground(
     variant = AquaBackdropVariant.LIGHT,
@@ -91,9 +98,9 @@ fun OrderDetailsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
       CustomerPageHeader(
-        eyebrow = "ORDER #${order.shortOrderCode}",
-        title = stringResource(R.string.order_details_title),
-        subtitle = stringResource(R.string.order_details_subtitle),
+        eyebrow = bidiLtr("${strings.orderCardIdPrefix}${order.shortOrderCode}", language),
+        title = localizedString(R.string.order_details_title),
+        subtitle = localizedString(R.string.order_details_subtitle),
         onBack = onBack,
       )
 
@@ -106,7 +113,7 @@ fun OrderDetailsScreen(
       }
 
       SectionCard(
-        title = "Status & Quantities",
+        title = localizedString(R.string.order_details_title),
         icon = Icons.Outlined.WaterDrop,
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -116,7 +123,7 @@ fun OrderDetailsScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
-              text = "Current Status",
+              text = localizedString(R.string.profile_status_label),
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.weight(1f),
@@ -124,32 +131,35 @@ fun OrderDetailsScreen(
             OrderStatusBadge(status = order.displayStatus)
           }
           HorizontalDivider(color = extended.subtleBorder)
-          OrderDetailRow(stringResource(R.string.order_details_id), "#${order.shortOrderCode}")
-          OrderDetailRow(stringResource(R.string.order_details_date), order.orderDateLabel)
-          OrderDetailRow(stringResource(R.string.order_details_requested_date), order.requestedDateLabel)
-          OrderDetailRow(stringResource(R.string.order_details_requested_qty), "${order.requestedQuantity} × 19L bottles")
+          OrderDetailRow(localizedString(R.string.order_details_id), bidiLtr("#${order.shortOrderCode}", language))
+          OrderDetailRow(localizedString(R.string.order_details_date), bidiLtr(order.orderDateLabel, language))
+          OrderDetailRow(localizedString(R.string.order_details_requested_date), bidiLtr(order.requestedDateLabel, language))
+          OrderDetailRow(localizedString(R.string.order_details_requested_qty), bidiLtr("${order.requestedQuantity} × 19L", language))
           OrderDetailRow(
-            stringResource(R.string.order_details_actual_qty),
-            order.actualDeliveredQuantity?.let { "$it × 19L bottles" } ?: "Not recorded yet",
+            localizedString(R.string.order_details_actual_qty),
+            order.actualDeliveredQuantity?.let { bidiLtr("$it × 19L", language) } ?: "—",
           )
         }
       }
 
       SectionCard(
-        title = "Delivery Information",
+        title = localizedString(R.string.order_details_subtitle),
         icon = Icons.Outlined.LocalShipping,
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          OrderDetailRow(stringResource(R.string.order_details_slot), order.timeSlot)
-          OrderDetailRow(stringResource(R.string.order_details_address), order.deliveryAddress)
           OrderDetailRow(
-            stringResource(R.string.order_details_customer_note),
-            order.customerNote.ifBlank { "No customer note added." },
+            localizedString(R.string.order_details_slot),
+            strings.displayTimeSlot(order.timeSlot, language),
+          )
+          OrderDetailRow(localizedString(R.string.order_details_address), order.deliveryAddress)
+          OrderDetailRow(
+            localizedString(R.string.order_details_customer_note),
+            order.customerNote.ifBlank { "—" },
           )
           if (order.deliveryCompletionDateLabel != null) {
             OrderDetailRow(
-              stringResource(R.string.order_details_completion_date),
-              order.deliveryCompletionDateLabel,
+              localizedString(R.string.order_details_completion_date),
+              bidiLtr(order.deliveryCompletionDateLabel, language),
             )
           }
         }
@@ -170,7 +180,7 @@ fun OrderDetailsScreen(
             .testTag("order_cancel_button"),
         ) {
           Text(
-            text = if (isCancelling) "Cancelling Order…" else stringResource(R.string.order_details_cancel_cta),
+            text = if (isCancelling) strings.stateLoadingDefault else localizedString(R.string.order_details_cancel_cta),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.padding(vertical = 8.dp),
           )
@@ -178,8 +188,8 @@ fun OrderDetailsScreen(
       } else {
         AquaNoticeBanner(
           kind = AuthNoticeKind.INFO,
-          title = stringResource(R.string.order_details_cancel_blocked_title),
-          message = stringResource(R.string.order_details_cancel_blocked_body),
+          title = localizedString(R.string.order_details_cancel_blocked_title),
+          message = localizedString(R.string.order_details_cancel_blocked_body),
           testTag = "order_cancel_blocked_banner",
         )
       }

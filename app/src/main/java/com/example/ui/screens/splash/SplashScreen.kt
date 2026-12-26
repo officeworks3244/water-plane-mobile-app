@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
 import androidx.core.view.WindowCompat
 import com.example.R
+import com.example.audio.AppOpenSoundPlayer
 import com.example.components.AquaAppBackground
 import com.example.components.AquaBackdropVariant
 import com.example.components.AquaBrandHeaderPill
@@ -80,6 +81,9 @@ fun SplashScreen(
   }
 
   LaunchedEffect(Unit) {
+    if (!view.isInEditMode) {
+      AppOpenSoundPlayer.playOnceOnLaunch(view.context)
+    }
     logoScale.animateTo(
       targetValue = 1f,
       animationSpec = spring(
@@ -91,7 +95,7 @@ fun SplashScreen(
       targetValue = 1f,
       animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
     )
-    delay(1100L)
+    delay(1500L)
     onNavigateToWelcome()
   }
 

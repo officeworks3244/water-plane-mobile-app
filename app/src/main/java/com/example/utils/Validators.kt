@@ -23,9 +23,10 @@ object Validators {
   fun validateRiderIdentifier(raw: String): Int? {
     val value = raw.trim()
     if (value.isEmpty()) return R.string.err_rider_id_required
+    val isEmail = Patterns.EMAIL_ADDRESS.matcher(value).matches()
     val isRiderId = riderIdPattern.matches(value)
-    val isPhone = phonePattern.matches(value) && value.count { it.isDigit() } >= 7
-    return if (isRiderId || isPhone) null else R.string.err_rider_id_invalid
+    val isPhone = phonePattern.matches(value) && PhoneNormalizer.isValidPhone(value)
+    return if (isEmail || isRiderId || isPhone) null else R.string.err_rider_id_invalid
   }
 
   @StringRes

@@ -237,6 +237,13 @@ fun OwnerDeliveriesTabContent(
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
+              if (com.example.models.DeliveryCoordinates.isValid(del.deliveryLatitude, del.deliveryLongitude)) {
+                com.example.components.CoordinatesBadgeRow(
+                  latitude = del.deliveryLatitude!!,
+                  longitude = del.deliveryLongitude!!,
+                  label = del.customerDisplayName?.ifBlank { "Delivery Stop" } ?: "Delivery Stop",
+                )
+              }
               Text(
                 text = "Delivered: ${del.bottlesDelivered} | Requested: ${del.requestedQuantity ?: 0L} | Empties: ${del.emptiesCollected} | Extra: ${del.extraFullBottles}",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),

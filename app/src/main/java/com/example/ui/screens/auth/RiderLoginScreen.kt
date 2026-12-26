@@ -7,16 +7,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.DeliveryDining
-import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -29,8 +29,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.components.AquaPasswordField
 import com.example.components.AquaTextField
-import com.example.models.UserRole
 import com.example.localization.localizedString
+import com.example.models.UserRole
 import com.example.ui.theme.AquaFlowTheme
 import com.example.ui.theme.AquaFlowThemeTokens
 import com.example.viewmodels.LoginViewModel
@@ -41,19 +41,32 @@ fun RiderLoginScreen(
   onSwitchRole: () -> Unit,
   modifier: Modifier = Modifier,
   onGoogleSignIn: (() -> Unit)? = null,
+  onBeforeEmailSignIn: (() -> Unit)? = null,
   isGoogleSignInLoading: Boolean = false,
+  isHydratingSession: Boolean = false,
   authErrorMessage: String? = null,
-  viewModel: LoginViewModel = viewModel(factory = LoginViewModel.Factory(UserRole.RIDER)),
+  viewModel: LoginViewModel = viewModel(
+    factory = LoginViewModel.Factory(
+      role = UserRole.RIDER,
+      appContext = LocalContext.current.applicationContext,
+    ),
+  ),
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val extended = AquaFlowThemeTokens.extended
   val focusManager = LocalFocusManager.current
 
+  LaunchedEffect(authErrorMessage) {
+    if (!authErrorMessage.isNullOrBlank()) {
+      viewModel.clearSubmitting()
+    }
+  }
+
   LoginScreenScaffold(
     roleBadge = localizedString(R.string.role_rider_badge),
-    title = stringResource(R.string.rider_login_title),
-    subtitle = stringResource(R.string.rider_login_subtitle),
-    ctaLabel = stringResource(R.string.rider_sign_in_cta),
+    title = localizedString(R.string.rider_login_title),
+    subtitle = localizedString(R.string.rider_login_subtitle),
+    ctaLabel = localizedString(R.string.rider_sign_in_cta),
     roleIcon = Icons.Outlined.DeliveryDining,
     accentColor = extended.riderAccent,
     accentContainer = extended.riderContainer,
@@ -67,10 +80,12 @@ fun RiderLoginScreen(
     onDismissNotice = viewModel::onDismissNotice,
     onSubmit = {
       focusManager.clearFocus()
-      viewModel.onSubmit()
+      viewModel.onSubmit(onValidatedBeforeSignIn = onBeforeEmailSignIn)
     },
     onGoogleSignIn = onGoogleSignIn,
     isGoogleSignInLoading = isGoogleSignInLoading,
+    showLogoLoader = uiState.isSubmitting || isGoogleSignInLoading || isHydratingSession,
+    showAuthInfoBanner = false,
     authErrorMessage = authErrorMessage,
     modifier = modifier,
     footerContent = {
@@ -80,7 +95,7 @@ fun RiderLoginScreen(
         border = BorderStroke(1.dp, extended.subtleBorder),
       ) {
         Text(
-          text = stringResource(R.string.rider_help_text),
+          text = localizedString(R.string.rider_help_text),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center,
@@ -90,13 +105,13 @@ fun RiderLoginScreen(
     },
   ) {
     AquaTextField(
-      label = stringResource(R.string.rider_id_label),
+      label = localizedString(R.string.rider_id_label),
       value = uiState.identifier,
       onValueChange = viewModel::onIdentifierChange,
-      placeholder = stringResource(R.string.rider_id_placeholder),
-      leadingIcon = Icons.Outlined.Badge,
+      placeholder = localizedString(R.string.rider_id_placeholder),
+      leadingIcon = Icons.Outlined.PersonOutline,
       errorText = uiState.identifierErrorRes?.let { stringResource(it) },
-      keyboardType = KeyboardType.Ascii,
+      keyboardType = KeyboardType.Email,
       imeAction = ImeAction.Next,
       accentColor = extended.riderAccent,
       testTag = "rider_identifier_input",
@@ -104,26 +119,11 @@ fun RiderLoginScreen(
 
     Spacer(modifier = Modifier.height(16.dp))
 
-    AquaTextField(
-      label = stringResource(R.string.rider_zone_label),
-      value = uiState.secondaryCode,
-      onValueChange = viewModel::onSecondaryCodeChange,
-      placeholder = stringResource(R.string.rider_zone_placeholder),
-      leadingIcon = Icons.Outlined.Route,
-      errorText = uiState.secondaryCodeErrorRes?.let { stringResource(it) },
-      keyboardType = KeyboardType.Ascii,
-      imeAction = ImeAction.Next,
-      accentColor = extended.riderAccent,
-      testTag = "rider_zone_input",
-    )
-
-    Spacer(modifier = Modifier.height(16.dp))
-
     AquaPasswordField(
-      label = stringResource(R.string.auth_password_label),
+      label = localizedString(R.string.auth_password_label),
       value = uiState.password,
       onValueChange = viewModel::onPasswordChange,
-      placeholder = stringResource(R.string.auth_password_placeholder),
+      placeholder = localizedString(R.string.auth_password_placeholder),
       passwordVisible = uiState.passwordVisible,
       onToggleVisibility = viewModel::onTogglePasswordVisibility,
       errorText = uiState.passwordErrorRes?.let { stringResource(it) },
@@ -131,7 +131,7 @@ fun RiderLoginScreen(
       keyboardActions = KeyboardActions(
         onDone = {
           focusManager.clearFocus()
-          viewModel.onSubmit()
+          viewModel.onSubmit(onValidatedBeforeSignIn = onBeforeEmailSignIn)
         },
       ),
       accentColor = extended.riderAccent,

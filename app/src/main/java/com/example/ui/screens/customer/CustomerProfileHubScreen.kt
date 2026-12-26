@@ -33,7 +33,6 @@ import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WaterDrop
@@ -146,18 +145,25 @@ fun CustomerProfileHubContent(
     ) {
     // Index 0: Header
     item {
-      Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-          text = localizedString(R.string.profile_screen_title),
-          style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-          color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-          text = localizedString(R.string.profile_screen_subtitle),
-          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-          color = MaterialTheme.colorScheme.onBackground,
-        )
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, extended.subtleBorder),
+      ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+          Text(
+            text = localizedString(R.string.profile_screen_title),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Spacer(modifier = Modifier.height(4.dp))
+          Text(
+            text = localizedString(R.string.profile_screen_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
     }
 
@@ -233,13 +239,13 @@ fun CustomerProfileHubContent(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                  text = "Profile completion",
+                  text = strings.profileCompletionTitle,
                   style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                   color = MaterialTheme.colorScheme.onSurface,
                   modifier = Modifier.weight(1f),
                 )
                 Text(
-                  text = "$profileCompletionPercent%",
+                  text = bidiLtr("$profileCompletionPercent%", language),
                   style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                   color = MaterialTheme.colorScheme.primary,
                 )
@@ -251,9 +257,13 @@ fun CustomerProfileHubContent(
                 trackColor = MaterialTheme.colorScheme.primaryContainer,
               )
               Text(
-                text = if (profileCompletionPercent >= 100) "Your profile is complete" else "Complete your profile in 3 quick steps",
+                text = if (profileCompletionPercent >= 100) {
+                  strings.profileCompletionComplete
+                } else {
+                  strings.profileCompletionIncomplete
+                },
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground,
+                color = MaterialTheme.colorScheme.onSurface,
               )
               if (liveCustomerDoc == null) {
                 PrimaryButton(
@@ -353,15 +363,9 @@ fun CustomerProfileHubContent(
       }
     }
 
-    // Index 3: Role Switch & Sign Out / Exit Preview (preserves test scroll index!)
+    // Index 3: Sign Out / Exit Preview (Switch Portal Role removed per customer UX requirement)
     item {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AquaSecondaryButton(
-          text = localizedString(R.string.profile_switch_role),
-          onClick = onSwitchRole,
-          leadingIcon = Icons.Outlined.SwapHoriz,
-          testTag = "profile_switch_role_button",
-        )
         PrimaryButton(
           text = if (isLive) localizedString(R.string.profile_sign_out) else localizedString(R.string.profile_logout_preview),
           onClick = onExitOrSignOut,

@@ -14,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,6 +31,7 @@ import com.example.components.AquaBackdropVariant
 import com.example.components.AquaEmptyView
 import com.example.components.AquaErrorView
 import com.example.components.AquaLoadingView
+import com.example.components.AquaLogoutConfirmDialog
 import com.example.firebase.PendingNotificationNav
 import com.example.localization.AppLanguageState
 import com.example.localization.LocalAppStrings
@@ -104,6 +108,7 @@ fun AquaFlowNavHost(
         NavRoutes.ROUTE_ORDER_HISTORY,
         NavRoutes.ROUTE_ORDER_DETAILS,
         NavRoutes.ROUTE_URGENT_REQUEST,
+        NavRoutes.ROUTE_CUSTOMER_NOTIFICATIONS,
       )
       val riderSubRoutes = setOf(
         NavRoutes.ROUTE_RIDER_DASHBOARD,
@@ -124,6 +129,7 @@ fun AquaFlowNavHost(
   }
 
   val authErrorText = authState.errorMessage ?: authState.infoMessage
+  var showLogoutConfirm by remember { mutableStateOf(false) }
 
   val performSignOut: () -> Unit = {
     com.example.firebase.RiderLocationForegroundService.stop(context.applicationContext)
@@ -134,6 +140,8 @@ fun AquaFlowNavHost(
       }
     }
   }
+  val requestSignOut: () -> Unit = { showLogoutConfirm = true }
+  val isHydratingOnLogin = signedIn != null && authErrorText.isNullOrBlank()
 
   NavHost(
     navController = navController,
@@ -195,7 +203,11 @@ fun AquaFlowNavHost(
         onGoogleSignIn = authViewModel?.let { vm ->
           { vm.signInWithGoogle(context, expectedRole = UserRole.CUSTOMER) }
         },
+        onBeforeEmailSignIn = {
+          authViewModel?.setPendingLoginPortal(UserRole.CUSTOMER)
+        },
         isGoogleSignInLoading = authState.isAuthenticating,
+        isHydratingSession = isHydratingOnLogin,
         authErrorMessage = authErrorText,
         onNavigateToRegister = {
           authViewModel?.clearMessages()
@@ -239,7 +251,11 @@ fun AquaFlowNavHost(
         onGoogleSignIn = authViewModel?.let { vm ->
           { vm.signInWithGoogle(context, expectedRole = UserRole.RIDER) }
         },
+        onBeforeEmailSignIn = {
+          authViewModel?.setPendingLoginPortal(UserRole.RIDER)
+        },
         isGoogleSignInLoading = authState.isAuthenticating,
+        isHydratingSession = isHydratingOnLogin,
         authErrorMessage = authErrorText,
       )
     }
@@ -258,6 +274,7 @@ fun AquaFlowNavHost(
           authViewModel?.setPendingLoginPortal(UserRole.OWNER)
         },
         isGoogleSignInLoading = authState.isAuthenticating,
+        isHydratingSession = isHydratingOnLogin,
         authErrorMessage = authErrorText,
       )
     }
@@ -296,7 +313,7 @@ fun AquaFlowNavHost(
                 },
               )
             },
-            onSignOut = performSignOut,
+            onSignOut = requestSignOut,
           )
         }
       } else if (profile != null) {
@@ -337,8 +354,8 @@ fun AquaFlowNavHost(
           key(signedInProfile.uid) {
             CustomerPortalScreen(
               authenticatedUser = signedInProfile,
-              onSignOut = performSignOut,
-              onSwitchRole = performSignOut,
+              onSignOut = requestSignOut,
+              onSwitchRole = requestSignOut,
               onEditProfile = {
                 navController.navigate(NavRoutes.ROUTE_CUSTOMER_EDIT_PROFILE) {
                   launchSingleTop = true
@@ -373,6 +390,11 @@ fun AquaFlowNavHost(
               },
               onOpenUrgentRequest = {
                 navController.navigate(NavRoutes.ROUTE_URGENT_REQUEST) {
+                  launchSingleTop = true
+                }
+              },
+              onOpenNotifications = {
+                navController.navigate(NavRoutes.ROUTE_CUSTOMER_NOTIFICATIONS) {
                   launchSingleTop = true
                 }
               },
@@ -506,6 +528,9 @@ fun AquaFlowNavHost(
               onSavePreferences = { plan, qty, slot ->
                 userViewModel.updateOrderPreferences(plan, qty, slot)
               },
+              onSavePreferencesWithInstructions = { plan, qty, slot, instructions ->
+                userViewModel.updateOrderPreferences(plan, qty, slot, instructions)
+              },
               onManageAddresses = {
                 navController.navigate(NavRoutes.ROUTE_CUSTOMER_ADDRESSES) {
                   launchSingleTop = true
@@ -513,6 +538,74 @@ fun AquaFlowNavHost(
               },
             )
           }
+        }
+      }
+    }
+
+    composable(route = NavRoutes.ROUTE_CUSTOMER_NOTIFICATIONS) {
+      val profile = signedIn?.profile
+      if (profile != null) {
+        key(profile.uid) {
+          val portalEntry = remember(navController) {
+            runCatching { navController.getBackStackEntry(NavRoutes.ROUTE_CUSTOMER_PORTAL) }.getOrNull()
+          }
+          val dashboardViewModel: com.example.viewmodels.CustomerDashboardViewModel = if (portalEntry != null) {
+            viewModel(
+              viewModelStoreOwner = portalEntry,
+              key = "dashboard_${profile.uid}",
+              factory = com.example.viewmodels.CustomerDashboardViewModel.Factory(context.applicationContext, profile.uid),
+            )
+          } else {
+            viewModel(
+              key = "dashboard_${profile.uid}",
+              factory = com.example.viewmodels.CustomerDashboardViewModel.Factory(context.applicationContext, profile.uid),
+            )
+          }
+          val notificationsState by dashboardViewModel.notificationsState.collectAsStateWithLifecycle()
+          val dateFormatter = remember { java.text.SimpleDateFormat("MMM d, hh:mm a", java.util.Locale.getDefault()) }
+          val items = ((notificationsState as? UiState.Success)?.data).orEmpty().map { doc ->
+            com.example.models.CustomerNotification(
+              id = doc.id,
+              title = doc.title,
+              body = doc.body,
+              timeAgo = doc.createdAt?.toDate()?.let { dateFormatter.format(it) }.orEmpty(),
+              isUnread = !doc.readFlag,
+              category = doc.category.orEmpty(),
+              relatedId = doc.relatedId.orEmpty(),
+              targetTab = doc.targetTab.orEmpty(),
+              eventType = doc.eventType.orEmpty(),
+            )
+          }
+
+          com.example.ui.screens.customer.CustomerNotificationsScreen(
+            notifications = items,
+            isLoading = notificationsState is UiState.Loading,
+            errorMessage = (notificationsState as? UiState.Error)?.message,
+            onBack = { navController.popBackStack() },
+            onMarkRead = dashboardViewModel::markNotificationRead,
+            onMarkAllRead = dashboardViewModel::markAllNotificationsRead,
+            onRetry = { navController.popBackStack() },
+            onNotificationClick = { item ->
+              if (item.isUnread) {
+                dashboardViewModel.markNotificationRead(item.id)
+              }
+              val tabNorm = item.targetTab.lowercase().trim()
+              val catNorm = item.category.lowercase().trim()
+              if (tabNorm == "urgent" || tabNorm == "urgent_requests" || catNorm == "urgent_requests") {
+                navController.popBackStack()
+                navController.navigate(NavRoutes.ROUTE_URGENT_REQUEST) { launchSingleTop = true }
+              } else {
+                val resolvedTab = com.example.firebase.NotificationRouter.resolveCustomerTab(item.targetTab, item.category)
+                dashboardViewModel.selectTab(resolvedTab)
+                if (resolvedTab == com.example.models.CustomerTab.HISTORY && (catNorm == "complaints" || tabNorm == "complaints")) {
+                  dashboardViewModel.highlightComplaint(item.relatedId)
+                } else {
+                  dashboardViewModel.highlightComplaint(null)
+                }
+                navController.popBackStack()
+              }
+            },
+          )
         }
       }
     }
@@ -656,7 +749,7 @@ fun AquaFlowNavHost(
                 launchSingleTop = true
               }
             },
-            onSignOut = performSignOut,
+            onSignOut = requestSignOut,
             pendingNotificationNav = pendingNotificationNav,
             onConsumeNotificationNav = onConsumeNotificationNav,
           )
@@ -792,7 +885,7 @@ fun AquaFlowNavHost(
               viewModel = ownerPaymentsViewModel,
               operationsViewModel = ownerOperationsViewModel,
               userDoc = profile,
-              onSignOut = performSignOut,
+              onSignOut = requestSignOut,
               pendingNotificationNav = pendingNotificationNav,
               onConsumeNotificationNav = onConsumeNotificationNav,
             )
@@ -830,5 +923,15 @@ fun AquaFlowNavHost(
         }
       }
     }
+  }
+
+  if (showLogoutConfirm) {
+    AquaLogoutConfirmDialog(
+      onConfirm = {
+        showLogoutConfirm = false
+        performSignOut()
+      },
+      onDismiss = { showLogoutConfirm = false },
+    )
   }
 }

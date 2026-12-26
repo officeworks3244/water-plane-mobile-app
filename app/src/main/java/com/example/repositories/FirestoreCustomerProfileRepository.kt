@@ -235,16 +235,28 @@ class FirestoreCustomerProfileRepository(
   suspend fun updateDefaultDeliveryAddress(
     formattedAddress: String,
     area: String,
+    latitude: Double? = null,
+    longitude: Double? = null,
+    clearCoordinates: Boolean = false,
   ): Result<Unit> {
     var path = FirestoreCollections.CUSTOMERS
     return try {
       val uid = requireUserId()
       path = "${FirestoreCollections.CUSTOMERS}/$uid"
-      val updates = mapOf<String, Any>(
+      val updates = mutableMapOf<String, Any>(
         "address" to formattedAddress.trim().take(240),
         "area" to area.trim().take(80),
         "updatedAt" to FieldValue.serverTimestamp(),
       )
+      if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite() &&
+        latitude in -90.0..90.0 && longitude in -180.0..180.0
+      ) {
+        updates["defaultLatitude"] = latitude
+        updates["defaultLongitude"] = longitude
+      } else if (clearCoordinates) {
+        updates["defaultLatitude"] = FieldValue.delete()
+        updates["defaultLongitude"] = FieldValue.delete()
+      }
       db.document(path).update(updates).await()
       Result.success(Unit)
     } catch (e: CancellationException) {
@@ -263,6 +275,7 @@ class FirestoreCustomerProfileRepository(
     paymentPlan: String,
     dailyBottleQuantity: Long,
     preferredTimeSlot: String,
+    defaultDeliveryInstructions: String = "",
   ): Result<Unit> {
     var path = FirestoreCollections.CUSTOMERS
     return try {
@@ -271,10 +284,12 @@ class FirestoreCustomerProfileRepository(
       val cleanQty = dailyBottleQuantity.coerceIn(1L, 200L)
       val cleanPlan = if (paymentPlan.lowercase() == "daily") "daily" else "monthly"
       val cleanSlot = preferredTimeSlot.trim().take(60).ifBlank { "Morning" }
-      val updates = mapOf<String, Any>(
+      val cleanInstructions = defaultDeliveryInstructions.trim().take(180)
+      val updates = mutableMapOf<String, Any>(
         "paymentPlan" to cleanPlan,
         "dailyBottleQuantity" to cleanQty,
         "preferredTimeSlot" to cleanSlot,
+        "defaultDeliveryInstructions" to cleanInstructions,
         "updatedAt" to FieldValue.serverTimestamp(),
       )
       db.document(path).update(updates).await()

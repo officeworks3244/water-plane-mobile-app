@@ -1,5 +1,8 @@
 package com.example.ui.screens.customer
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,12 +45,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -60,18 +67,24 @@ import com.example.components.AquaNoticeBanner
 import com.example.components.AquaPrimaryButton
 import com.example.components.AquaSecondaryButton
 import com.example.components.AquaTextField
+import com.example.components.CoordinatesBadgeRow
 import com.example.components.CustomerPageHeader
+import com.example.components.DeliveryPinPreviewCard
 import com.example.components.ProfileStatusBanner
 import com.example.components.SectionCard
 import com.example.components.adaptiveHorizontalPadding
+import com.example.firebase.CustomerLocationHelper
+import com.example.firebase.LocationFetchResult
 import com.example.localization.LocalAppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.bidiLtr
 import com.example.localization.localizedString
 import com.example.models.AuthNoticeKind
 import com.example.models.DeliveryAddress
+import com.example.models.DeliveryCoordinates
 import com.example.ui.theme.AquaFlowThemeTokens
 import com.example.utils.Validators
+import kotlinx.coroutines.launch
 
 @Composable
 fun AddressManagementScreen(
@@ -88,6 +101,8 @@ fun AddressManagementScreen(
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
   val focusManager = LocalFocusManager.current
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
 
   var showEditor by rememberSaveable { mutableStateOf(false) }
   var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -98,10 +113,82 @@ fun AddressManagementScreen(
   var landmark by rememberSaveable { mutableStateOf("") }
   var setAsDefault by rememberSaveable { mutableStateOf(true) }
 
+  var pinnedLatitude by rememberSaveable { mutableStateOf<Double?>(null) }
+  var pinnedLongitude by rememberSaveable { mutableStateOf<Double?>(null) }
+  var pinAccuracyMeters by rememberSaveable { mutableStateOf<Float?>(null) }
+  var pinOffsetX by rememberSaveable { mutableFloatStateOf(0f) }
+  var pinOffsetY by rememberSaveable { mutableFloatStateOf(0f) }
+  var isFetchingLocation by rememberSaveable { mutableStateOf(false) }
+  var locationError by rememberSaveable { mutableStateOf<String?>(null) }
+
   var streetErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var addressErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var areaErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var landmarkErr by rememberSaveable { mutableStateOf<Int?>(null) }
+
+  BackHandler {
+    if (showEditor) showEditor = false else onBack()
+  }
+
+  fun performLocationFetch() {
+    locationError = null
+    isFetchingLocation = true
+    scope.launch {
+      when (val result = CustomerLocationHelper.fetchCurrentLocation(context)) {
+        is LocationFetchResult.Success -> {
+          val loc = result.location
+          pinnedLatitude = loc.latitude
+          pinnedLongitude = loc.longitude
+          pinAccuracyMeters = loc.accuracyMeters
+          pinOffsetX = 0f
+          pinOffsetY = 0f
+          if (loc.streetAddress.isNotBlank() && addressLine.isBlank()) {
+            addressLine = loc.streetAddress
+            addressErr = null
+          }
+          if (loc.area.isNotBlank() && area.isBlank()) {
+            area = loc.area
+            areaErr = null
+          }
+          if (loc.landmark.isNotBlank() && landmark.isBlank()) {
+            landmark = loc.landmark
+            landmarkErr = null
+          }
+        }
+        LocationFetchResult.PermissionDenied -> {
+          locationError = strings.locationPermissionDenied
+        }
+        LocationFetchResult.GpsDisabled -> {
+          locationError = strings.locationGpsDisabled
+        }
+        LocationFetchResult.Unavailable -> {
+          locationError = strings.locationUnavailable
+        }
+      }
+      isFetchingLocation = false
+    }
+  }
+
+  val locationPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestMultiplePermissions(),
+  ) { grants ->
+    val granted = grants.values.any { it }
+    if (granted) {
+      performLocationFetch()
+    } else {
+      locationError = strings.locationPermissionDenied
+    }
+  }
+
+  fun requestCurrentLocation() {
+    focusManager.clearFocus()
+    locationError = null
+    if (CustomerLocationHelper.hasLocationPermission(context)) {
+      performLocationFetch()
+    } else {
+      locationPermissionLauncher.launch(CustomerLocationHelper.requiredPermissions)
+    }
+  }
 
   fun startAdd() {
     editingId = null
@@ -111,6 +198,12 @@ fun AddressManagementScreen(
     area = ""
     landmark = ""
     setAsDefault = true
+    pinnedLatitude = null
+    pinnedLongitude = null
+    pinAccuracyMeters = null
+    pinOffsetX = 0f
+    pinOffsetY = 0f
+    locationError = null
     streetErr = null
     addressErr = null
     areaErr = null
@@ -126,6 +219,12 @@ fun AddressManagementScreen(
     area = address.area
     landmark = address.landmark
     setAsDefault = address.isDefault
+    pinnedLatitude = if (address.hasValidCoordinates) address.latitude else null
+    pinnedLongitude = if (address.hasValidCoordinates) address.longitude else null
+    pinAccuracyMeters = null
+    pinOffsetX = 0f
+    pinOffsetY = 0f
+    locationError = null
     streetErr = null
     addressErr = null
     areaErr = null
@@ -142,6 +241,7 @@ fun AddressManagementScreen(
     landmarkErr = Validators.validateLandmark(landmark)
 
     if (listOf(streetErr, addressErr, areaErr, landmarkErr).all { it == null }) {
+      val hasCoords = DeliveryCoordinates.isValid(pinnedLatitude, pinnedLongitude)
       val updated = DeliveryAddress(
         id = editingId ?: DeliveryAddress.newId(),
         label = label.trim().ifBlank { strings.profileAddressLabel },
@@ -150,6 +250,8 @@ fun AddressManagementScreen(
         area = area.trim(),
         landmark = landmark.trim(),
         isDefault = setAsDefault,
+        latitude = if (hasCoords) pinnedLatitude else null,
+        longitude = if (hasCoords) pinnedLongitude else null,
       )
       onSaveAddress(updated, setAsDefault)
       if (setAsDefault || addresses.isEmpty()) {
@@ -206,6 +308,44 @@ fun AddressManagementScreen(
           icon = Icons.Outlined.EditLocationAlt,
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            AquaSecondaryButton(
+              text = if (isFetchingLocation) strings.locationFetching else strings.locationUseCurrentCta,
+              onClick = ::requestCurrentLocation,
+              enabled = !isFetchingLocation,
+              leadingIcon = Icons.Outlined.MyLocation,
+              testTag = "addr_use_current_location_button",
+            )
+            if (!locationError.isNullOrBlank()) {
+              AquaNoticeBanner(
+                kind = AuthNoticeKind.WARNING,
+                title = strings.locationUseCurrentCta,
+                message = locationError.orEmpty(),
+              )
+            }
+            if (DeliveryCoordinates.isValid(pinnedLatitude, pinnedLongitude)) {
+              DeliveryPinPreviewCard(
+                latitude = pinnedLatitude!!,
+                longitude = pinnedLongitude!!,
+                accuracyMeters = pinAccuracyMeters,
+                offsetX = pinOffsetX,
+                offsetY = pinOffsetY,
+                addressLabel = label.ifBlank { strings.addressHomeDefaultLabel },
+                onNudge = { dLat, dLng, dX, dY ->
+                  pinnedLatitude = ((pinnedLatitude ?: 0.0) + dLat).coerceIn(-90.0, 90.0)
+                  pinnedLongitude = ((pinnedLongitude ?: 0.0) + dLng).coerceIn(-180.0, 180.0)
+                  pinOffsetX = (pinOffsetX + dX).coerceIn(-5f, 5f)
+                  pinOffsetY = (pinOffsetY + dY).coerceIn(-4f, 4f)
+                },
+                onClear = {
+                  pinnedLatitude = null
+                  pinnedLongitude = null
+                  pinAccuracyMeters = null
+                  pinOffsetX = 0f
+                  pinOffsetY = 0f
+                },
+              )
+            }
+
             AquaTextField(
               label = localizedString(R.string.addresses_label_field),
               value = label,
@@ -392,6 +532,14 @@ fun AddressManagementScreen(
                   text = strings.addressAreaDisplay(bidiLtr(address.area, language)),
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              if (address.hasValidCoordinates) {
+                Spacer(modifier = Modifier.height(8.dp))
+                CoordinatesBadgeRow(
+                  latitude = address.latitude!!,
+                  longitude = address.longitude!!,
+                  label = address.label,
                 )
               }
 

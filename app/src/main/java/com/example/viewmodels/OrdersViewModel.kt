@@ -102,6 +102,8 @@ class OrdersViewModel(
     customerDisplayName: String = "",
     area: String = "",
     landmark: String = "",
+    deliveryLatitude: Double? = null,
+    deliveryLongitude: Double? = null,
   ) {
     if (_actionState.value.isSubmittingOrder) return // Prevent duplicate submissions
     if (bottleQuantity < 1 || bottleQuantity > 200) {
@@ -132,6 +134,8 @@ class OrdersViewModel(
         deliveryArea = area,
         deliveryLandmark = landmark,
         formattedNotes = formattedNotes,
+        deliveryLatitude = deliveryLatitude,
+        deliveryLongitude = deliveryLongitude,
       )
       result.onSuccess { docId ->
         val shortCode = docId.take(8).uppercase()

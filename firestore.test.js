@@ -1142,4 +1142,122 @@ test("Automated monthlyBills schema & billingRuns: owner read-only runs, custome
   await assertFails(ownerDb.collection("billingRuns").doc("2026-12").set({ billingMonth: "2026-12" }));
 });
 
+test("Customer address coordinates, defaultDeliveryInstructions, and order coordinates are strictly bounded and isolated", async () => {
+  await seedUsers();
+  const ts = pastDate(10000);
+  const customerDb = testEnv.authenticatedContext(CUSTOMER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_CUSTOMER_UID).firestore();
 
+  // Seed customer profile
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("customers").doc(CUSTOMER_UID).set({
+      uid: CUSTOMER_UID,
+      fullName: "Alice Customer",
+      email: "alice@example.com",
+      address: "Apt 4B",
+      area: "North",
+      dailyBottleQuantity: 2,
+      preferredTimeSlot: "morning",
+      paymentPlan: "monthly",
+      bottleRate: 120,
+      accountStatus: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+
+  // Valid defaultDeliveryInstructions & coordinates update succeeds
+  await assertSucceeds(
+    customerDb.collection("customers").doc(CUSTOMER_UID).update({
+      defaultDeliveryInstructions: "Ring bell twice at side gate",
+      defaultLatitude: 24.860734,
+      defaultLongitude: 67.001137,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Oversized instructions (> 180 chars) denied
+  await assertFails(
+    customerDb.collection("customers").doc(CUSTOMER_UID).update({
+      defaultDeliveryInstructions: "x".repeat(181),
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Out-of-range coordinates denied on customer profile
+  await assertFails(
+    customerDb.collection("customers").doc(CUSTOMER_UID).update({
+      defaultLatitude: 91,
+      defaultLongitude: 67.0,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Address subcollection create with valid coordinates succeeds; cross-user read denied
+  const addrRef = customerDb.collection("customers").doc(CUSTOMER_UID).collection("addresses").doc("addr_1");
+  await assertSucceeds(
+    addrRef.set({
+      uid: CUSTOMER_UID,
+      label: "Home",
+      streetHouseNumber: "House 12",
+      addressLine: "Block 4, Gulshan",
+      area: "Gulshan",
+      landmark: "Near Park",
+      isDefault: true,
+      latitude: 24.918027,
+      longitude: 67.097092,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    otherDb.collection("customers").doc(CUSTOMER_UID).collection("addresses").doc("addr_1").get()
+  );
+
+  // Address with out-of-range longitude denied
+  await assertFails(
+    customerDb.collection("customers").doc(CUSTOMER_UID).collection("addresses").doc("addr_bad").set({
+      uid: CUSTOMER_UID,
+      label: "Bad Pin",
+      streetHouseNumber: "House 99",
+      addressLine: "Block 9",
+      area: "North",
+      landmark: "",
+      isDefault: false,
+      latitude: 24.9,
+      longitude: 185.0,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Order create with valid delivery coordinates succeeds; invalid denied
+  await assertSucceeds(
+    customerDb.collection("orders").doc("ord_coords_ok").set({
+      customerId: CUSTOMER_UID,
+      bottleQuantity: 2,
+      deliveryDate: "2026-12-25",
+      timeSlot: "morning",
+      deliveryAddress: "House 12 | Block 4, Gulshan",
+      deliveryLatitude: 24.918027,
+      deliveryLongitude: 67.097092,
+      status: "pending",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    customerDb.collection("orders").doc("ord_coords_bad").set({
+      customerId: CUSTOMER_UID,
+      bottleQuantity: 2,
+      deliveryDate: "2026-12-25",
+      timeSlot: "morning",
+      deliveryAddress: "House 12",
+      deliveryLatitude: -95.0,
+      deliveryLongitude: 67.0,
+      status: "pending",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});

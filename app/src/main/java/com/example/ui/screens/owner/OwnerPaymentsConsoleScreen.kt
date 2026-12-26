@@ -52,6 +52,7 @@ import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -1673,6 +1674,11 @@ private fun VerifySubmissionDialog(
   var selected by remember { mutableStateOf(CashCollectionType.MONTHLY_BILL) }
   AlertDialog(
     onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 20.dp)
+      .widthIn(max = 480.dp),
     containerColor = MaterialTheme.colorScheme.surface,
     title = { Text(strings.ownerVerifyDialogTitle, fontWeight = FontWeight.Bold) },
     text = {
@@ -1744,6 +1750,11 @@ private fun RejectSubmissionDialog(
   var reason by rememberSaveable { mutableStateOf("") }
   AlertDialog(
     onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 20.dp)
+      .widthIn(max = 480.dp),
     containerColor = MaterialTheme.colorScheme.surface,
     title = { Text(strings.ownerRejectDialogTitle, fontWeight = FontWeight.Bold) },
     text = {
@@ -1801,6 +1812,11 @@ private fun EditCustomerRateDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 20.dp)
+      .widthIn(max = 480.dp),
     containerColor = MaterialTheme.colorScheme.surface,
     title = { Text(strings.ownerSetRateDialogTitle, fontWeight = FontWeight.Bold) },
     text = {

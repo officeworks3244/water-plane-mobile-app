@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +43,7 @@ fun OwnerLoginScreen(
   onGoogleSignIn: (() -> Unit)? = null,
   onBeforeEmailSignIn: (() -> Unit)? = null,
   isGoogleSignInLoading: Boolean = false,
+  isHydratingSession: Boolean = false,
   authErrorMessage: String? = null,
   viewModel: LoginViewModel = viewModel(factory = LoginViewModel.Factory(UserRole.OWNER)),
 ) {
@@ -49,11 +51,17 @@ fun OwnerLoginScreen(
   val extended = AquaFlowThemeTokens.extended
   val focusManager = LocalFocusManager.current
 
+  LaunchedEffect(authErrorMessage) {
+    if (!authErrorMessage.isNullOrBlank()) {
+      viewModel.clearSubmitting()
+    }
+  }
+
   LoginScreenScaffold(
     roleBadge = localizedString(R.string.role_owner_badge),
-    title = stringResource(R.string.owner_login_title),
-    subtitle = stringResource(R.string.owner_login_subtitle),
-    ctaLabel = stringResource(R.string.owner_sign_in_cta),
+    title = localizedString(R.string.owner_login_title),
+    subtitle = localizedString(R.string.owner_login_subtitle),
+    ctaLabel = localizedString(R.string.owner_sign_in_cta),
     roleIcon = Icons.Outlined.AdminPanelSettings,
     accentColor = extended.ownerAccent,
     accentContainer = extended.ownerContainer,
@@ -67,11 +75,12 @@ fun OwnerLoginScreen(
     onDismissNotice = viewModel::onDismissNotice,
     onSubmit = {
       focusManager.clearFocus()
-      onBeforeEmailSignIn?.invoke()
-      viewModel.onSubmit()
+      viewModel.onSubmit(onValidatedBeforeSignIn = onBeforeEmailSignIn)
     },
     onGoogleSignIn = onGoogleSignIn,
     isGoogleSignInLoading = isGoogleSignInLoading,
+    showLogoLoader = uiState.isSubmitting || isGoogleSignInLoading || isHydratingSession,
+    showAuthInfoBanner = false,
     authErrorMessage = authErrorMessage,
     modifier = modifier,
     footerContent = {
@@ -81,7 +90,7 @@ fun OwnerLoginScreen(
         border = BorderStroke(1.dp, extended.subtleBorder),
       ) {
         Text(
-          text = stringResource(R.string.owner_security_note),
+          text = localizedString(R.string.owner_security_note),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center,
@@ -91,10 +100,10 @@ fun OwnerLoginScreen(
     },
   ) {
     AquaTextField(
-      label = stringResource(R.string.owner_email_label),
+      label = localizedString(R.string.owner_email_label),
       value = uiState.identifier,
       onValueChange = viewModel::onIdentifierChange,
-      placeholder = stringResource(R.string.owner_email_placeholder),
+      placeholder = localizedString(R.string.owner_email_placeholder),
       leadingIcon = Icons.Outlined.Email,
       errorText = uiState.identifierErrorRes?.let { stringResource(it) },
       keyboardType = KeyboardType.Email,
@@ -106,10 +115,10 @@ fun OwnerLoginScreen(
     Spacer(modifier = Modifier.height(16.dp))
 
     AquaPasswordField(
-      label = stringResource(R.string.auth_password_label),
+      label = localizedString(R.string.auth_password_label),
       value = uiState.password,
       onValueChange = viewModel::onPasswordChange,
-      placeholder = stringResource(R.string.auth_password_placeholder),
+      placeholder = localizedString(R.string.auth_password_placeholder),
       passwordVisible = uiState.passwordVisible,
       onToggleVisibility = viewModel::onTogglePasswordVisibility,
       errorText = uiState.passwordErrorRes?.let { stringResource(it) },
@@ -117,8 +126,7 @@ fun OwnerLoginScreen(
       keyboardActions = KeyboardActions(
         onDone = {
           focusManager.clearFocus()
-          onBeforeEmailSignIn?.invoke()
-          viewModel.onSubmit()
+          viewModel.onSubmit(onValidatedBeforeSignIn = onBeforeEmailSignIn)
         },
       ),
       accentColor = extended.ownerAccent,

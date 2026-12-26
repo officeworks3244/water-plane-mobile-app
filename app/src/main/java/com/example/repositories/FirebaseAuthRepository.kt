@@ -10,6 +10,8 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.firebase.FirebaseProvider
+import com.example.models.FirestoreCollections
+import com.example.utils.PhoneNormalizer
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -17,6 +19,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Co
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
@@ -139,6 +142,28 @@ class FirebaseAuthRepository(
 
   suspend fun sendPasswordResetEmail(email: String) {
     auth.sendPasswordResetEmail(email.trim()).await()
+  }
+
+  /**
+   * Resolves a Rider's registered sign-in email from a normalized phone number using a single-doc
+   * lookup on `riderLoginLookup/{normalizedPhone}` (no list access allowed publicly).
+   */
+  suspend fun resolveRiderEmailByPhone(phoneRaw: String, db: FirebaseFirestore): String {
+    val key = PhoneNormalizer.normalizeForLookup(phoneRaw)
+      ?: throw IllegalArgumentException("Please enter a valid rider phone number.")
+    val snap = db.collection(FirestoreCollections.RIDER_LOGIN_LOOKUP).document(key).get().await()
+    if (!snap.exists()) {
+      throw IllegalStateException("No rider account found with this phone number. Ask your plant owner to verify your phone number or sign in with your email.")
+    }
+    val active = snap.getBoolean("active") ?: true
+    if (!active) {
+      throw IllegalStateException("This rider account has been deactivated. Please contact your plant owner.")
+    }
+    val email = snap.getString("email")?.trim()?.lowercase().orEmpty()
+    if (email.isBlank() || !email.contains("@")) {
+      throw IllegalStateException("This rider phone number is not linked to a valid email address. Contact your plant owner.")
+    }
+    return email
   }
 
   suspend fun signOut(context: Context? = null) {

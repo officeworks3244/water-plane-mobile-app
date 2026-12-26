@@ -269,6 +269,7 @@ class UserViewModel(
     paymentPlan: PaymentPlan,
     dailyBottleQuantity: Int,
     preferredTimeSlot: DeliveryTimeSlot,
+    defaultDeliveryInstructions: String = "",
   ) {
     if (dailyBottleQuantity < 1 || dailyBottleQuantity > 200) {
       _actionState.update {
@@ -287,6 +288,7 @@ class UserViewModel(
         paymentPlan = planWire,
         dailyBottleQuantity = dailyBottleQuantity.toLong(),
         preferredTimeSlot = preferredTimeSlot.label,
+        defaultDeliveryInstructions = defaultDeliveryInstructions,
       )
       if (res.isSuccess) {
         _actionState.update {

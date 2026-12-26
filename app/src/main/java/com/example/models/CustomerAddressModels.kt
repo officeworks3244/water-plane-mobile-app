@@ -43,7 +43,14 @@ data class DeliveryAddress(
   val area: String = "",
   val landmark: String = "",
   val isDefault: Boolean = true,
+  val latitude: Double? = null,
+  val longitude: Double? = null,
 ) {
+  val hasValidCoordinates: Boolean
+    get() = DeliveryCoordinates.isValid(latitude, longitude)
+
+  fun formattedCoordinates(): String? = DeliveryCoordinates.format(latitude, longitude)
+
   fun displaySummary(): String = DeliveryAddressCodec.formatForFirestore(
     streetHouseNumber = streetHouseNumber,
     addressLine = addressLine,
@@ -52,6 +59,26 @@ data class DeliveryAddress(
 
   companion object {
     fun newId(): String = "addr_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+  }
+}
+
+object DeliveryCoordinates {
+  fun isValid(lat: Double?, lng: Double?): Boolean {
+    if (lat == null || lng == null) return false
+    if (!lat.isFinite() || !lng.isFinite()) return false
+    return lat in -90.0..90.0 && lng in -180.0..180.0
+  }
+
+  fun format(lat: Double?, lng: Double?): String? {
+    if (!isValid(lat, lng)) return null
+    return String.format(java.util.Locale.US, "%.6f, %.6f", lat, lng)
+  }
+
+  fun geoUri(lat: Double, lng: Double, label: String = "Delivery Location"): String {
+    val encodedLabel = android.net.Uri.encode(label.ifBlank { "Delivery Location" })
+    val latStr = String.format(java.util.Locale.US, "%.6f", lat)
+    val lngStr = String.format(java.util.Locale.US, "%.6f", lng)
+    return "geo:$latStr,$lngStr?q=$latStr,$lngStr($encodedLabel)"
   }
 }
 
@@ -118,6 +145,7 @@ object DeliveryAddressCodec {
       addressLine = mainPart
     }
 
+    val validCoords = DeliveryCoordinates.isValid(doc.defaultLatitude, doc.defaultLongitude)
     return DeliveryAddress(
       id = "primary_${doc.uid.take(8).ifBlank { "default" }}",
       label = "Primary Delivery Address",
@@ -126,6 +154,8 @@ object DeliveryAddressCodec {
       area = rawArea,
       landmark = landmark,
       isDefault = true,
+      latitude = if (validCoords) doc.defaultLatitude else null,
+      longitude = if (validCoords) doc.defaultLongitude else null,
     )
   }
 }

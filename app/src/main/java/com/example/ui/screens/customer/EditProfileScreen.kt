@@ -1,5 +1,6 @@
 package com.example.ui.screens.customer
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -78,6 +79,8 @@ fun EditProfileScreen(
   val language = LocalAppLanguage.current
   val focusManager = LocalFocusManager.current
   val parsedAddress = DeliveryAddressCodec.parseFromCustomerDoc(customerDoc)
+
+  BackHandler { onBack() }
 
   var fullName by rememberSaveable(customerDoc.uid) { mutableStateOf(customerDoc.fullName) }
   var phone by rememberSaveable(customerDoc.uid) { mutableStateOf(customerDoc.phone.orEmpty()) }

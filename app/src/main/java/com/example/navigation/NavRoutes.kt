@@ -12,6 +12,7 @@ object NavRoutes {
   const val ROUTE_ORDER_HISTORY = "customer_order_history"
   const val ROUTE_ORDER_DETAILS = "customer_order_details"
   const val ROUTE_URGENT_REQUEST = "customer_urgent_request"
+  const val ROUTE_CUSTOMER_NOTIFICATIONS = "customer_notifications"
   const val ROUTE_RIDER_LOGIN = "rider_login"
   const val ROUTE_OWNER_LOGIN = "owner_login"
   const val ROUTE_CUSTOMER_PORTAL = "customer_portal"

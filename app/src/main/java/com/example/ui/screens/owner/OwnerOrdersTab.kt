@@ -184,6 +184,13 @@ fun OwnerOrdersTabContent(
                 }
               }
               Text("Rider: $riderName • Address: ${order.deliveryAddress.orEmpty().ifBlank { "Not specified" }}", style = MaterialTheme.typography.labelSmall)
+              if (com.example.models.DeliveryCoordinates.isValid(order.deliveryLatitude, order.deliveryLongitude)) {
+                com.example.components.CoordinatesBadgeRow(
+                  latitude = order.deliveryLatitude!!,
+                  longitude = order.deliveryLongitude!!,
+                  label = order.customerDisplayName?.ifBlank { "Delivery Stop" } ?: "Delivery Stop",
+                )
+              }
               if (linkedDel != null) {
                 Text(
                   text = "Delivery: ${linkedDel.status} | Delivered: ${linkedDel.bottlesDelivered} | Empties: ${linkedDel.emptiesCollected}${linkedDel.failedReason?.let { " | Reason: $it" }.orEmpty()}",
@@ -222,6 +229,7 @@ fun OwnerOrdersTabContent(
     AssignRiderDialog(
       title = "Assign Order (${order.bottleQuantity} bottles)",
       riders = riders.filter { it.accountStatus.equals("active", true) },
+      currentRiderId = order.riderId,
       onDismiss = { assignTarget = null },
       onSelect = { rider ->
         assignTarget = null

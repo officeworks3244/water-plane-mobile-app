@@ -40,6 +40,9 @@ class FirestoreCustomerAddressRepository(
         val area = doc.getString("area").orEmpty()
         val landmark = doc.getString("landmark").orEmpty()
         if (street.isBlank() && line.isBlank() && area.isBlank()) return@mapNotNull null
+        val rawLat = doc.getDouble("latitude")
+        val rawLng = doc.getDouble("longitude")
+        val hasCoords = com.example.models.DeliveryCoordinates.isValid(rawLat, rawLng)
         DeliveryAddress(
           id = doc.id,
           label = doc.getString("label") ?: "Delivery Address",
@@ -48,6 +51,8 @@ class FirestoreCustomerAddressRepository(
           area = area,
           landmark = landmark,
           isDefault = doc.getBoolean("isDefault") ?: false,
+          latitude = if (hasCoords) rawLat else null,
+          longitude = if (hasCoords) rawLng else null,
         )
       }
       val legacyPrimary = DeliveryAddressCodec.parseFromCustomerDoc(profile)
@@ -70,7 +75,14 @@ class FirestoreCustomerAddressRepository(
     require(formatted.isNotBlank() && address.area.isNotBlank()) {
       "Street address and area are required."
     }
-    customerProfileRepository.updateDefaultDeliveryAddress(formatted, address.area).getOrThrow()
+    val hasCoords = com.example.models.DeliveryCoordinates.isValid(address.latitude, address.longitude)
+    customerProfileRepository.updateDefaultDeliveryAddress(
+      formattedAddress = formatted,
+      area = address.area,
+      latitude = if (hasCoords) address.latitude else null,
+      longitude = if (hasCoords) address.longitude else null,
+      clearCoordinates = !hasCoords,
+    ).getOrThrow()
     val collection = addresses(uid)
     val batch = db.batch()
     val existing = collection.get().await()
@@ -79,7 +91,7 @@ class FirestoreCustomerAddressRepository(
     }
     val ref = collection.document(address.id)
     val existingAddress = existing.documents.firstOrNull { it.id == address.id }
-    val addressFields = mapOf(
+    val addressFields = mutableMapOf<String, Any>(
       "uid" to uid,
       "label" to address.label.take(40),
       "streetHouseNumber" to address.streetHouseNumber.trim().take(100),
@@ -89,6 +101,13 @@ class FirestoreCustomerAddressRepository(
       "isDefault" to true,
       "updatedAt" to FieldValue.serverTimestamp(),
     )
+    if (hasCoords) {
+      addressFields["latitude"] = address.latitude!!
+      addressFields["longitude"] = address.longitude!!
+    } else if (existingAddress != null) {
+      addressFields["latitude"] = FieldValue.delete()
+      addressFields["longitude"] = FieldValue.delete()
+    }
     if (existingAddress == null) {
       batch.set(ref, addressFields + ("createdAt" to FieldValue.serverTimestamp()))
     } else {
@@ -107,7 +126,8 @@ class FirestoreCustomerAddressRepository(
     require(formatted.isNotBlank() && address.area.isNotBlank()) {
       "Street address and area are required."
     }
-    addresses(uid).document(address.id).set(mapOf(
+    val hasCoords = com.example.models.DeliveryCoordinates.isValid(address.latitude, address.longitude)
+    val payload = mutableMapOf<String, Any>(
       "uid" to uid,
       "label" to address.label.take(40),
       "streetHouseNumber" to address.streetHouseNumber.trim().take(100),
@@ -117,6 +137,11 @@ class FirestoreCustomerAddressRepository(
       "isDefault" to false,
       "createdAt" to FieldValue.serverTimestamp(),
       "updatedAt" to FieldValue.serverTimestamp(),
-    )).await()
+    )
+    if (hasCoords) {
+      payload["latitude"] = address.latitude!!
+      payload["longitude"] = address.longitude!!
+    }
+    addresses(uid).document(address.id).set(payload).await()
   }
 }

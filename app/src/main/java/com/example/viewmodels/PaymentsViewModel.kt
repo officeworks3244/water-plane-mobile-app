@@ -20,6 +20,7 @@ import com.example.repositories.CustomerPaymentsRepository
 import com.example.repositories.FirestoreCustomerPaymentsRepository
 import com.example.repositories.PaymentRulesConstraintException
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -174,9 +175,23 @@ class PaymentsViewModel(
         else if (rawProof.startsWith("https://")) rawProof
         else {
           val proofUri = Uri.parse(rawProof)
+          val contentType = appContext.contentResolver.getType(proofUri)?.trim().orEmpty()
+            .ifEmpty { "image/jpeg" }
+          if (!contentType.startsWith("image/")) {
+            throw IllegalArgumentException("Payment proof must be an image file.")
+          }
+          val fileSizeBytes = runCatching {
+            appContext.contentResolver.openAssetFileDescriptor(proofUri, "r")?.use { it.length }
+          }.getOrNull() ?: -1L
+          if (fileSizeBytes >= 5L * 1024L * 1024L) {
+            throw IllegalArgumentException("Payment proof image must be smaller than 5 MB.")
+          }
+          val metadata = StorageMetadata.Builder()
+            .setContentType(contentType)
+            .build()
           val proofRef = FirebaseStorage.getInstance().reference
             .child("paymentProofs/$uid/$referenceId/" + System.currentTimeMillis() + ".jpg")
-          proofRef.putFile(proofUri).await()
+          proofRef.putFile(proofUri, metadata).await()
           proofRef.downloadUrl.await().toString()
         }
       } catch (e: CancellationException) {

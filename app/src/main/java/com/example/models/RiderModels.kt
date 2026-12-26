@@ -184,9 +184,13 @@ data class RiderDeliveryItem(
   val failedOtherNote: String?,
   val deliveryPhotoUrl: String?,
   val deliveredAtMillis: Long?,
+  val deliveryLatitude: Double? = null,
+  val deliveryLongitude: Double? = null,
   val status: RiderDeliveryStatus,
   val updatedAtMillis: Long,
 ) {
+  val hasValidCoordinates: Boolean
+    get() = DeliveryCoordinates.isValid(deliveryLatitude, deliveryLongitude)
   val exchangeSummary: BottleExchangeSummary
     get() = BottleExchangeSummary.calculate(bottlesDelivered, emptiesCollected)
 
@@ -245,6 +249,10 @@ data class RiderDeliveryItem(
         failedOtherNote = delivery.failedOtherNote,
         deliveryPhotoUrl = delivery.deliveryPhotoUrl,
         deliveredAtMillis = delivery.deliveredAt?.toDate()?.time,
+        deliveryLatitude = (delivery.deliveryLatitude ?: linkedOrder?.deliveryLatitude)
+          ?.takeIf { DeliveryCoordinates.isValid(it, delivery.deliveryLongitude ?: linkedOrder?.deliveryLongitude) },
+        deliveryLongitude = (delivery.deliveryLongitude ?: linkedOrder?.deliveryLongitude)
+          ?.takeIf { DeliveryCoordinates.isValid(delivery.deliveryLatitude ?: linkedOrder?.deliveryLatitude, it) },
         status = RiderDeliveryStatus.resolve(delivery, linkedOrder),
         updatedAtMillis = (delivery.updatedAt ?: delivery.createdAt)?.toDate()?.time ?: 0L,
       )

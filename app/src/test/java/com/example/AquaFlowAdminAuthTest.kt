@@ -130,6 +130,7 @@ class AquaFlowAdminAuthTest {
       phone: String?,
       assignedArea: String,
       existingRiderEmails: Set<String>,
+      existingRiderPhones: Set<String>,
     ) = Result.success(com.example.models.CreatedRiderCredentialHandoff("r1", fullName, email, temporaryPassword))
     override suspend fun updateRiderProfile(uid: String, fullName: String, phone: String?, assignedArea: String) = Result.success(Unit)
     override suspend fun updateRiderStatus(uid: String, newStatus: String) = Result.success(Unit)
