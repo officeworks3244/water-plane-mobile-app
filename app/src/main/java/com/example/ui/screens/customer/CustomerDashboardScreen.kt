@@ -106,14 +106,14 @@ fun CustomerHomeDashboardContent(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         AquaPrimaryButton(
-          text = "Order Water",
+          text = strings.actionOrderWater,
           onClick = { onNavigateTab(CustomerTab.ORDERS) },
           leadingIcon = Icons.Outlined.WaterDrop,
           modifier = Modifier.weight(1f),
           testTag = "home_primary_order_water",
         )
         AquaSecondaryButton(
-          text = "Urgent Request",
+          text = strings.ordersUrgentTileTitle,
           onClick = onOpenUrgentRequest,
           modifier = Modifier.weight(0.68f),
           testTag = "home_urgent_water_button",
@@ -125,7 +125,7 @@ fun CustomerHomeDashboardContent(
     // 3. Bottle Information
     item {
       Column {
-        SectionHeaderRow(title = "Bottle Balance")
+        SectionHeaderRow(title = strings.bottleAccountBalance)
         Spacer(modifier = Modifier.height(10.dp))
         BottleBalanceCard(summary = snapshot.bottleSummary)
       }
@@ -134,7 +134,7 @@ fun CustomerHomeDashboardContent(
     // 4. Payment Overview
     item {
       Column {
-        SectionHeaderRow(title = "Outstanding Payment")
+        SectionHeaderRow(title = strings.paymentOutstandingLabel)
         Spacer(modifier = Modifier.height(10.dp))
         PaymentSummaryCard(
           summary = snapshot.paymentSummary,
