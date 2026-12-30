@@ -24,9 +24,8 @@ import com.example.localization.ownerTabLabel
 import com.example.viewmodels.OwnerConsoleTab
 
 /**
- * Floating white-and-blue pill-shaped bottom navigation bar for the Owner & Admin Console.
- * Stays synchronized with the top scrollable chip bar for Customers, Riders, Dashboard (center),
- * Deliveries, and Stock, and clears all active dots when another top-bar tab is selected.
+ * Single five-item navigation for the Owner & Admin Console.
+ * Secondary modules are grouped under More to keep the main workflow uncluttered.
  */
 @Composable
 fun OwnerFloatingBottomBar(
