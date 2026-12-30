@@ -158,6 +158,56 @@ object CustomerLocationHelper {
     )
   }
 
+  private val readableAddressCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+  /**
+   * Resolves a human-readable address string for display.
+   * Priority:
+   * 1. Valid manually entered saved address (never replaced with an incomplete geocoded result).
+   * 2. Cached or live reverse-geocoded address from valid coordinates.
+   * 3. Blank string if unavailable (never returns raw latitude/longitude numbers).
+   */
+  suspend fun resolveReadableAddress(
+    context: Context,
+    latitude: Double,
+    longitude: Double,
+    preferredAddress: String = "",
+  ): String {
+    val cleanSaved = preferredAddress.trim()
+    val looksLikeRawCoords = cleanSaved.matches(Regex("^-?\\d+(\\.\\d+)?\\s*,\\s*-?\\d+(\\.\\d+)?$"))
+    if (cleanSaved.length >= 6 && !looksLikeRawCoords) {
+      return cleanSaved
+    }
+    if (!DeliveryCoordinates.isValid(latitude, longitude)) {
+      return if (looksLikeRawCoords) "" else cleanSaved
+    }
+    val key = "${"%.4f".format(Locale.US, latitude)},${"%.4f".format(Locale.US, longitude)}"
+    readableAddressCache[key]?.let { if (it.isNotBlank()) return it }
+
+    val geocoded = reverseGeocode(context.applicationContext, latitude, longitude)
+    val resolved = buildReadableFromAddress(geocoded)
+    if (resolved.isNotBlank()) {
+      readableAddressCache[key] = resolved
+      return resolved
+    }
+    return if (looksLikeRawCoords) "" else cleanSaved
+  }
+
+  private fun buildReadableFromAddress(address: Address?): String {
+    if (address == null) return ""
+    val fullLine = address.getAddressLine(0)?.trim().orEmpty()
+    if (fullLine.isNotBlank()) {
+      return fullLine.take(200)
+    }
+    return listOfNotNull(
+      address.featureName?.trim()?.takeIf { it.isNotBlank() },
+      address.thoroughfare?.trim()?.takeIf { it.isNotBlank() },
+      address.subLocality?.trim()?.takeIf { it.isNotBlank() },
+      address.locality?.trim()?.takeIf { it.isNotBlank() },
+      address.adminArea?.trim()?.takeIf { it.isNotBlank() },
+    ).distinct().joinToString(", ").take(200)
+  }
+
   private suspend fun reverseGeocode(
     context: Context,
     latitude: Double,
@@ -186,14 +236,7 @@ object CustomerLocationHelper {
   }
 
   fun openInMaps(context: Context, latitude: Double, longitude: Double, label: String): Boolean {
-    if (!DeliveryCoordinates.isValid(latitude, longitude)) return false
-    val uri = Uri.parse(DeliveryCoordinates.geoUri(latitude, longitude, label))
-    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    return runCatching {
-      context.startActivity(intent)
-      true
-    }.getOrDefault(false)
+    // External map launching intentionally disabled: maps must open inside AquaFlow via InAppMapDialog.
+    return DeliveryCoordinates.isValid(latitude, longitude)
   }
 }

@@ -388,24 +388,38 @@ export async function handleOrderUpdated(
   const customerId = str(after, "customerId");
   const customerName = str(after, "customerDisplayName") || "Customer";
   const area = str(after, "deliveryArea");
+  const deliveryAddress = str(after, "deliveryAddress");
   const qty = num(after, "bottleQuantity", 1);
+  const shortRef = orderId.slice(0, 8).toUpperCase();
+  const deterministicDeliveryId = `del_${orderId}`;
   const tsKey = timestampToken(after);
 
   if (afterRiderId && afterRiderId !== beforeRiderId) {
+    // Strictly NO financial info (rates, balances, bill totals) in push notification payload
+    const isReassign = Boolean(beforeRiderId);
+    const locationPart = deliveryAddress || area;
     results.push(
       await dispatchNotifications(adapter, {
         eventKey: `order_rider_assigned_${orderId}_${afterRiderId}_${tsKey}`,
         recipientUids: [afterRiderId],
-        title: `Order Assigned (${qty} Bottles)`,
-        body: `${customerName}${area ? ` · ${area}` : ""} scheduled for delivery.`,
+        title: isReassign
+          ? `Order Reassigned #${shortRef} (${qty} Bottles)`
+          : `New Delivery #${shortRef} (${qty} Bottles)`,
+        body: `${customerName}${locationPart ? ` · ${locationPart}` : ""} · ${qty} bottle(s).`,
         category: "orders",
-        eventType: "order_assigned_rider",
-        relatedId: orderId,
-        relatedCollection: "orders",
+        eventType: isReassign ? "order_reassigned_rider" : "order_assigned_rider",
+        relatedId: deterministicDeliveryId,
+        relatedCollection: "deliveries",
         targetRole: "rider",
         targetTab: "deliveries",
         androidChannelId: "aquaflow_deliveries",
         highPriority: true,
+        extraData: {
+          orderId,
+          deliveryId: deterministicDeliveryId,
+          bottleQuantity: String(qty),
+          deliveryAddress: locationPart,
+        },
       }),
     );
   } else if (afterRiderId && afterNotes !== beforeNotes) {
@@ -413,16 +427,20 @@ export async function handleOrderUpdated(
       await dispatchNotifications(adapter, {
         eventKey: `order_instructions_${orderId}_${tsKey}`,
         recipientUids: [afterRiderId],
-        title: "Customer Delivery Note Updated",
+        title: `Delivery Note Updated (#${shortRef})`,
         body: `${customerName}: ${afterNotes || "Instructions cleared."}`,
         category: "orders",
         eventType: "order_note_updated",
-        relatedId: orderId,
-        relatedCollection: "orders",
+        relatedId: deterministicDeliveryId,
+        relatedCollection: "deliveries",
         targetRole: "rider",
         targetTab: "deliveries",
         androidChannelId: "aquaflow_deliveries",
         highPriority: false,
+        extraData: {
+          orderId,
+          deliveryId: deterministicDeliveryId,
+        },
       }),
     );
   }
@@ -430,12 +448,16 @@ export async function handleOrderUpdated(
   if (afterStatus !== beforeStatus) {
     const label = formatReadableStatus(afterStatus);
     if (customerId) {
+      const title = afterStatus === "confirmed" ? `Order Confirmed (#${shortRef})` : `Order ${label}`;
+      const body = afterStatus === "confirmed"
+        ? `Your order #${shortRef} for ${qty} bottle(s) has been confirmed and will be assigned to a rider shortly.`
+        : `Your order #${shortRef} for ${qty} bottle(s) is now ${label}.`;
       results.push(
         await dispatchNotifications(adapter, {
           eventKey: `order_status_${orderId}_${afterStatus}_${tsKey}`,
           recipientUids: [customerId],
-          title: `Order ${label}`,
-          body: `Your order for ${qty} bottle(s) is now ${label}.`,
+          title,
+          body,
           category: "orders",
           eventType: `order_${afterStatus}`,
           relatedId: orderId,
@@ -558,20 +580,28 @@ export async function handleDeliveryUpdated(
   }
 
   if (afterStatus !== beforeStatus) {
+    const orderId = str(after, "orderId");
+    const shortRef = (orderId || deliveryId).slice(0, 8).toUpperCase();
+    const completionTimeStr = new Date().toLocaleTimeString("en-US", {
+      timeZone: "Asia/Karachi",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
     if (customerId && afterStatus !== "scheduled") {
       let title = "Delivery Update";
-      let body = `Your delivery status is now ${formatReadableStatus(afterStatus)}.`;
+      let body = `Your delivery #${shortRef} status is now ${formatReadableStatus(afterStatus)}.`;
       if (afterStatus === "out_for_delivery") {
-        title = "Rider Out for Delivery";
+        title = `Rider Out for Delivery (#${shortRef})`;
         body = "Your 19L water bottle delivery is on the way.";
       } else if (afterStatus === "delivered") {
-        title = "Water Delivered";
-        body = `Delivered ${deliveredCount} bottle(s) (${empties} empty returned). Thank you!`;
+        title = `Order Delivered (#${shortRef})`;
+        body = `Delivered ${deliveredCount} bottle(s) at ${completionTimeStr} (${empties} empty returned). Thank you!`;
       } else if (afterStatus === "partially_delivered") {
-        title = "Partial Delivery Completed";
-        body = `Delivered ${deliveredCount} bottle(s) (${empties} empty returned).`;
+        title = `Partial Delivery Completed (#${shortRef})`;
+        body = `Delivered ${deliveredCount} bottle(s) at ${completionTimeStr} (${empties} empty returned).`;
       } else if (afterStatus === "missed") {
-        title = "Delivery Missed / Failed";
+        title = `Delivery Missed / Failed (#${shortRef})`;
         body = `Delivery could not be completed${failedReason ? `: ${failedReason}` : "."}`;
       }
 
@@ -589,17 +619,48 @@ export async function handleDeliveryUpdated(
           targetTab: afterStatus === "out_for_delivery" ? "orders" : "history",
           androidChannelId: "aquaflow_deliveries",
           highPriority: true,
+          extraData: {
+            deliveryId,
+            orderId,
+            bottlesDelivered: String(deliveredCount),
+            completedAt: completionTimeStr,
+          },
         }),
       );
     }
 
-    if (afterStatus === "missed") {
+    if (afterStatus === "delivered" || afterStatus === "partially_delivered") {
+      const ownerIds = await adapter.getActiveOwnerAdminUids();
+      const isPartial = afterStatus === "partially_delivered";
+      results.push(
+        await dispatchNotifications(adapter, {
+          eventKey: `delivery_completed_owner_${deliveryId}_${afterStatus}_${tsKey}`,
+          recipientUids: ownerIds,
+          title: isPartial ? `Partial Delivery (#${shortRef})` : `Delivery Completed (#${shortRef})`,
+          body: `${customerName}: ${deliveredCount} bottle(s) delivered at ${completionTimeStr} (${empties} empty returned).`,
+          category: "deliveries",
+          eventType: `delivery_${afterStatus}_owner`,
+          relatedId: deliveryId,
+          relatedCollection: "deliveries",
+          targetRole: "owner",
+          targetTab: "deliveries",
+          androidChannelId: "aquaflow_deliveries",
+          highPriority: true,
+          extraData: {
+            deliveryId,
+            orderId,
+            bottlesDelivered: String(deliveredCount),
+            completedAt: completionTimeStr,
+          },
+        }),
+      );
+    } else if (afterStatus === "missed") {
       const ownerIds = await adapter.getActiveOwnerAdminUids();
       results.push(
         await dispatchNotifications(adapter, {
           eventKey: `delivery_missed_owner_${deliveryId}_${tsKey}`,
           recipientUids: ownerIds,
-          title: "Delivery Missed / Failed Alert",
+          title: `Delivery Missed / Failed (#${shortRef})`,
           body: `${customerName}'s delivery failed${failedReason ? ` (${failedReason})` : ""}.`,
           category: "deliveries",
           eventType: "delivery_missed_owner",

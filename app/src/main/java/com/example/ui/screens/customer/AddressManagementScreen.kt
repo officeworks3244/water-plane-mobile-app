@@ -540,6 +540,9 @@ fun AddressManagementScreen(
                   latitude = address.latitude!!,
                   longitude = address.longitude!!,
                   label = address.label,
+                  addressHint = listOf(address.displaySummary(), address.area)
+                    .filter { it.isNotBlank() }
+                    .joinToString(", "),
                 )
               }
 

@@ -186,6 +186,11 @@ data class RiderDeliveryItem(
   val deliveredAtMillis: Long?,
   val deliveryLatitude: Double? = null,
   val deliveryLongitude: Double? = null,
+  val appliedBottleRate: Double = 0.0,
+  val previousOutstandingBalance: Double = 0.0,
+  val alreadyPaidAmount: Double = 0.0,
+  val paymentMethod: String? = null,
+  val paymentStatus: String? = null,
   val status: RiderDeliveryStatus,
   val updatedAtMillis: Long,
 ) {
@@ -193,6 +198,16 @@ data class RiderDeliveryItem(
     get() = DeliveryCoordinates.isValid(deliveryLatitude, deliveryLongitude)
   val exchangeSummary: BottleExchangeSummary
     get() = BottleExchangeSummary.calculate(bottlesDelivered, emptiesCollected)
+  val effectiveQuantityForAmount: Long
+    get() = if (bottlesDelivered > 0L) bottlesDelivered else requestedQuantity
+  val currentDeliveryAmount: Double
+    get() = (effectiveQuantityForAmount.coerceAtLeast(0L) * appliedBottleRate.coerceAtLeast(0.0))
+  val totalPayableAmount: Double
+    get() = (currentDeliveryAmount + previousOutstandingBalance.coerceAtLeast(0.0))
+  val remainingPayableAmount: Double
+    get() = (totalPayableAmount - alreadyPaidAmount.coerceAtLeast(0.0)).coerceAtLeast(0.0)
+  val hasPaymentSnapshot: Boolean
+    get() = appliedBottleRate > 0.0 || previousOutstandingBalance > 0.0 || alreadyPaidAmount > 0.0 || !paymentStatus.isNullOrBlank()
 
   companion object {
     fun fromFirestore(
@@ -253,6 +268,11 @@ data class RiderDeliveryItem(
           ?.takeIf { DeliveryCoordinates.isValid(it, delivery.deliveryLongitude ?: linkedOrder?.deliveryLongitude) },
         deliveryLongitude = (delivery.deliveryLongitude ?: linkedOrder?.deliveryLongitude)
           ?.takeIf { DeliveryCoordinates.isValid(delivery.deliveryLatitude ?: linkedOrder?.deliveryLatitude, it) },
+        appliedBottleRate = (delivery.appliedBottleRate ?: 0.0).coerceAtLeast(0.0),
+        previousOutstandingBalance = (delivery.previousOutstandingBalance ?: 0.0).coerceAtLeast(0.0),
+        alreadyPaidAmount = (delivery.alreadyPaidAmount ?: 0.0).coerceAtLeast(0.0),
+        paymentMethod = delivery.paymentMethod,
+        paymentStatus = delivery.paymentStatus,
         status = RiderDeliveryStatus.resolve(delivery, linkedOrder),
         updatedAtMillis = (delivery.updatedAt ?: delivery.createdAt)?.toDate()?.time ?: 0L,
       )

@@ -69,17 +69,17 @@ class LocationScreenAndBackdropTest {
       }
     }
 
-    composeTestRule.onNodeWithTag("owner_maps_config_notice").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Loading rider locations...").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_location_notice").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Loading rider locations…").assertIsDisplayed()
 
     isLoading = false
     errorMessage = "Firestore unavailable"
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Unable to Load Locations").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Could not load rider locations").assertIsDisplayed()
 
     errorMessage = null
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("No Riders Configured").assertIsDisplayed()
+    composeTestRule.onNodeWithText("No riders found").assertIsDisplayed()
   }
 
   @Test
@@ -126,14 +126,14 @@ class LocationScreenAndBackdropTest {
       ),
     )
 
-    var openedPin: Triple<Double, Double, String>? = null
+    var openedExternalPin: Triple<Double, Double, String>? = null
     composeTestRule.setContent {
       AquaFlowTheme {
         OwnerLocationTabContent(
           riders = riders,
           locations = locations,
           horizontalPadding = 16.dp,
-          onOpenExternalMap = { lat, lng, label -> openedPin = Triple(lat, lng, label) },
+          onOpenExternalMap = { lat, lng, label -> openedExternalPin = Triple(lat, lng, label) },
         )
       }
     }
@@ -141,16 +141,21 @@ class LocationScreenAndBackdropTest {
     composeTestRule.onNodeWithTag("owner_location_list").performScrollToNode(hasTestTag("owner_location_card_r_live"))
     composeTestRule.onNodeWithText("Live GPS").assertIsDisplayed()
     composeTestRule.onNodeWithTag("owner_open_map_r_live").performClick()
-    assertEquals(Triple(31.4826, 74.3248, "Live Rider"), openedPin)
+    composeTestRule.waitForIdle()
+    // Opens built-in OpenStreetMap dialog instead of launching external Google Maps
+    composeTestRule.onNodeWithTag("in_app_map_dialog").assertIsDisplayed()
+    assertEquals(null, openedExternalPin)
+    composeTestRule.onNodeWithTag("in_app_map_close_button").performClick()
+    composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("owner_location_list").performScrollToNode(hasTestTag("owner_location_card_r_stale"))
-    composeTestRule.onNodeWithText("Last Known (Off Duty)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Last known (off duty)").assertIsDisplayed()
 
     composeTestRule.onNodeWithTag("owner_location_list").performScrollToNode(hasTestTag("owner_location_card_r_denied"))
-    composeTestRule.onNodeWithText("Permission Denied").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Permission denied").assertIsDisplayed()
 
     composeTestRule.onNodeWithTag("owner_location_list").performScrollToNode(hasTestTag("owner_location_card_r_nogps"))
-    composeTestRule.onNodeWithText("GPS Disabled").assertIsDisplayed()
+    composeTestRule.onNodeWithText("GPS off").assertIsDisplayed()
   }
 
   @Test

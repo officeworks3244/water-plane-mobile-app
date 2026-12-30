@@ -114,10 +114,13 @@ class AquaFlowPhase1Test {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Rider Sign In").assertIsDisplayed()
 
-    // Switch role -> Owner Login validation
+    // Switch role -> Owner Login via hidden 7-tap brand logo trigger (no visible Admin card)
     composeTestRule.onNodeWithTag("switch_role_button").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("role_card_owner").performScrollTo().performClick()
+    assertTrue(composeTestRule.onAllNodesWithTag("role_card_owner").fetchSemanticsNodes().isEmpty())
+    repeat(7) {
+      composeTestRule.onNodeWithTag("brand_logo_secret_admin_trigger").performClick()
+    }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("owner_email_input").performScrollTo().performTextInput("owner@themineralwatershop.com")
     assertTrue(composeTestRule.onAllNodesWithTag("owner_plant_code_input").fetchSemanticsNodes().isEmpty())

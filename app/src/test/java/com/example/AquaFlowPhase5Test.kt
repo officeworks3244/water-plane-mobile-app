@@ -1,12 +1,15 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.example.models.CustomerProfileDoc
@@ -106,6 +109,7 @@ class AquaFlowPhase5Test {
           isAuthenticated = true,
           customerDoc = CustomerProfileDoc(
             uid = "cust1",
+            phone = "+92 300 1234567",
             dailyBottleQuantity = 2L,
             preferredTimeSlot = "Morning",
             paymentPlan = "monthly",
@@ -141,17 +145,22 @@ class AquaFlowPhase5Test {
       }
     }
 
-    composeTestRule.onNodeWithTag("customer_orders_hub_list").performScrollToIndex(4)
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("prefs_qty_input").performScrollTo().performTextClearance()
+    assertTrue(composeTestRule.onAllNodesWithTag("slot_option_afternoon").fetchSemanticsNodes().isEmpty())
+    composeTestRule.onNodeWithTag("customer_orders_hub_list")
+      .performScrollToNode(hasTestTag("prefs_qty_input"))
+    composeTestRule.onNodeWithTag("prefs_qty_input").performTextClearance()
     composeTestRule.onNodeWithTag("prefs_qty_input").performTextInput("4")
-    composeTestRule.onNodeWithTag("slot_option_afternoon").performScrollTo().performClick()
-    composeTestRule.onNodeWithTag("order_note_input").performScrollTo().performTextInput("Ring bell")
-    composeTestRule.onNodeWithTag("orders_submit_button").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("customer_orders_hub_list")
+      .performScrollToNode(hasTestTag("order_note_input"))
+    composeTestRule.onNodeWithTag("order_note_input").performTextInput("Ring bell")
+    composeTestRule.onNodeWithTag("customer_orders_hub_list")
+      .performScrollToNode(hasTestTag("orders_submit_button"))
+    composeTestRule.onNodeWithTag("orders_submit_button").performClick()
     composeTestRule.waitForIdle()
 
     assertEquals(4, submittedQty)
-    assertEquals("Afternoon", submittedSlot)
+    assertEquals("", submittedSlot)
     assertEquals("Ring bell", submittedNote)
   }
 

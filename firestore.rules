@@ -49,6 +49,10 @@ service cloud.firestore {
       return !(field in data) || data[field] == null || isValidTimestamp(data[field]);
     }
 
+    function isOptionalAnyTimestamp(data, field) {
+      return !(field in data) || data[field] == null || data[field] is timestamp;
+    }
+
     function userDocPath(uid) {
       return /databases/$(database)/documents/users/$(uid);
     }
@@ -162,7 +166,7 @@ service cloud.firestore {
         && isOptionalString(data, 'riderId', 128)
         && isOptionalString(data, 'branchId', 128)
         && data.bottleQuantity is int && data.bottleQuantity >= 1 && data.bottleQuantity <= 200
-        && data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 60
+        && isOptionalString(data, 'timeSlot', 60)
         && isOptionalString(data, 'notes', 300)
         && isOptionalString(data, 'customerDisplayName', 100)
         && isOptionalString(data, 'deliveryAddress', 240)
@@ -172,7 +176,12 @@ service cloud.firestore {
         && isOptionalNumber(data, 'deliveryLongitude', -180, 180)
         && isOptionalString(data, 'deliveryDate', 20)
         && isOptionalString(data, 'previousDeliveryNote', 240)
-        && data.status in ['pending', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']
+        && (!('plantStatusAtOrder' in data) || data.plantStatusAtOrder == null || data.plantStatusAtOrder in ['open', 'closed'])
+        && isOptionalAnyTimestamp(data, 'expectedOpenAt')
+        && isOptionalAnyTimestamp(data, 'expectedDeliveryAt')
+        && isOptionalInt(data, 'deliveryWindowMinutes', 1, 1440)
+        && isOptionalString(data, 'nextOpenTimeLabel', 80)
+        && data.status in ['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
@@ -193,6 +202,11 @@ service cloud.firestore {
         && isOptionalNumber(data, 'deliveryLatitude', -90, 90)
         && isOptionalNumber(data, 'deliveryLongitude', -180, 180)
         && isOptionalString(data, 'deliveryDate', 20)
+        && isOptionalNumber(data, 'appliedBottleRate', 0, 100000)
+        && isOptionalNumber(data, 'previousOutstandingBalance', 0, 10000000)
+        && isOptionalNumber(data, 'alreadyPaidAmount', 0, 10000000)
+        && isOptionalString(data, 'paymentMethod', 40)
+        && isOptionalString(data, 'paymentStatus', 40)
         && isOptionalString(data, 'previousDeliveryNote', 240)
         && isOptionalString(data, 'deliveryNote', 240)
         && isOptionalString(data, 'failedReason', 80)
@@ -367,6 +381,8 @@ service cloud.firestore {
         && data.customerDisplayName is string && data.customerDisplayName.size() <= 100
         && isOptionalString(data, 'deliveryId', 128)
         && data.collectionType in ['daily_sale', 'monthly_bill']
+        && (!('paymentMethod' in data) || data.paymentMethod == null || data.paymentMethod in ['cash', 'easypaisa', 'jazzcash'])
+        && isOptionalString(data, 'transactionRef', 120)
         && data.cashReceivedFlag is bool
         && (data.amountReceived is int || data.amountReceived is float) && data.amountReceived >= 0 && data.amountReceived <= 1000000
         && data.paymentDate is string && data.paymentDate.size() >= 8 && data.paymentDate.size() <= 20
@@ -614,12 +630,15 @@ service cloud.firestore {
           incoming().customerId == request.auth.uid
           && incoming().status == 'pending'
           && !('riderId' in incoming())
-          && incoming().keys().hasAll(['customerId', 'bottleQuantity', 'timeSlot', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasAll(['customerId', 'bottleQuantity', 'status', 'createdAt', 'updatedAt'])
           && incoming().keys().hasOnly([
             'customerId', 'branchId', 'bottleQuantity', 'timeSlot', 'notes',
             'customerDisplayName', 'deliveryAddress', 'deliveryArea', 'deliveryLandmark',
             'deliveryLatitude', 'deliveryLongitude',
-            'deliveryDate', 'previousDeliveryNote', 'status', 'createdAt', 'updatedAt'
+            'deliveryDate', 'previousDeliveryNote',
+            'plantStatusAtOrder', 'expectedOpenAt', 'expectedDeliveryAt',
+            'deliveryWindowMinutes', 'nextOpenTimeLabel',
+            'status', 'createdAt', 'updatedAt'
           ])
         ) || isOwner()
       );
@@ -902,8 +921,8 @@ service cloud.firestore {
         ])
         && incoming().keys().hasOnly([
           'referenceId', 'riderId', 'customerId', 'customerDisplayName',
-          'deliveryId', 'collectionType', 'cashReceivedFlag', 'amountReceived',
-          'paymentDate', 'note', 'status', 'createdAt'
+          'deliveryId', 'collectionType', 'paymentMethod', 'transactionRef',
+          'cashReceivedFlag', 'amountReceived', 'paymentDate', 'note', 'status', 'createdAt'
         ]);
       allow update: if isOwner() && isValidId(colId) && isValidCashCollection(incoming(), colId)
         && incoming().riderId == existing().riderId
@@ -1014,6 +1033,27 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(adminUid) && (isPrimaryOwner() || request.auth.uid == adminUid);
       allow list: if isPrimaryOwner();
       allow create, update, delete: if isPrimaryOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // PLANT SETTINGS (operating hours in Asia/Karachi; signed-in read, owner write)
+    // -------------------------------------------------------------------------
+    function isValidPlantSettings(data) {
+      return data.isEnabled is bool
+        && data.openTime is string && data.openTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && data.closeTime is string && data.closeTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && data.timezone == 'Asia/Karachi'
+        && isOptionalString(data, 'updatedBy', 128)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    match /plantSettings/{docId} {
+      allow get, list: if isSignedIn() && isValidId(docId);
+      allow create, update: if isOwner() && isValidId(docId)
+        && isValidPlantSettings(incoming())
+        && incoming().keys().hasAll(['isEnabled', 'openTime', 'closeTime', 'timezone', 'updatedAt'])
+        && incoming().keys().hasOnly(['isEnabled', 'openTime', 'closeTime', 'timezone', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
     }
 
     // -------------------------------------------------------------------------

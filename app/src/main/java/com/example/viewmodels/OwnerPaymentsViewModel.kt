@@ -17,6 +17,7 @@ import com.example.models.NotificationDoc
 import com.example.models.PaymentCalculator
 import com.example.models.PaymentDoc
 import com.example.models.PaymentSubmissionDoc
+import com.example.models.PlantSettingsDoc
 import com.example.models.RiderCashHandoverDoc
 import com.example.models.RiderCashReconciliation
 import com.example.models.UiState
@@ -27,8 +28,10 @@ import com.example.repositories.AdminManagementRepository
 import com.example.repositories.FirestoreAdminManagementRepository
 import com.example.repositories.FirestoreNotificationInboxRepository
 import com.example.repositories.FirestoreOwnerPaymentsRepository
+import com.example.repositories.FirestorePlantSettingsRepository
 import com.example.repositories.NotificationInboxRepository
 import com.example.repositories.OwnerPaymentsRepository
+import com.example.repositories.PlantSettingsRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,6 +65,7 @@ enum class OwnerConsoleTab(val label: String) {
   HANDOVER("Handover"),
   COMPLAINTS("Complaints"),
   LOCATION("Locations"),
+  SETTINGS("Plant Timings"),
   REPORTS("Reports"),
 }
 
@@ -104,7 +108,12 @@ class OwnerPaymentsViewModel(
   private val isPrimaryOwner: Boolean = true,
   private val initialLoadState: OwnerDataLoadState = OwnerDataLoadState.Loading,
   private val notificationRepo: NotificationInboxRepository? = null,
+  private val plantSettingsRepo: PlantSettingsRepository? = null,
 ) : ViewModel() {
+
+  val plantSettings: StateFlow<PlantSettingsDoc?> =
+    (plantSettingsRepo?.observePlantSettings() ?: flowOf(null))
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
 
   private val _selectedTab = MutableStateFlow(OwnerConsoleTab.DASHBOARD)
   val selectedTab: StateFlow<OwnerConsoleTab> = _selectedTab.asStateFlow()
@@ -441,6 +450,43 @@ class OwnerPaymentsViewModel(
     }
   }
 
+  fun savePlantSettings(isEnabled: Boolean, openTime: String, closeTime: String) {
+    val repo = plantSettingsRepo ?: run {
+      _actionState.update {
+        OwnerActionState(bannerMessage = "Plant settings service is unavailable.", isError = true)
+      }
+      return
+    }
+    if (_actionState.value.isProcessing) return
+    if (!isOwnerAuthorized()) {
+      _actionState.update {
+        OwnerActionState(bannerMessage = "Owner authorization is required to update plant timings.", isError = true)
+      }
+      return
+    }
+    _actionState.update { OwnerActionState(isProcessing = true) }
+    viewModelScope.launch {
+      repo.savePlantSettings(isEnabled = isEnabled, openTime = openTime, closeTime = closeTime)
+        .onSuccess {
+          val stateWord = if (isEnabled) "open schedule active" else "temporarily paused"
+          _actionState.update {
+            OwnerActionState(
+              bannerMessage = "Plant timings saved ($openTime – $closeTime PKT, $stateWord).",
+              isError = false,
+            )
+          }
+        }
+        .onFailure { err ->
+          _actionState.update {
+            OwnerActionState(
+              bannerMessage = err.localizedMessage ?: "Failed to save plant timings.",
+              isError = true,
+            )
+          }
+        }
+    }
+  }
+
   class Factory(
     private val appContext: Context,
     private val currentUid: String = "",
@@ -463,6 +509,7 @@ class OwnerPaymentsViewModel(
         currentUid = currentUid,
         isPrimaryOwner = isPrimaryOwner,
         notificationRepo = FirestoreNotificationInboxRepository(db, auth),
+        plantSettingsRepo = FirestorePlantSettingsRepository(db, auth),
       )
       return vm as T
     }

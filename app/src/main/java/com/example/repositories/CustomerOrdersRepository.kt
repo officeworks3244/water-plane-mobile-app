@@ -5,7 +5,10 @@ import com.example.firebase.handleFirestoreError
 import com.example.models.DeliveryDoc
 import com.example.models.FirestoreCollections
 import com.example.models.OrderDoc
+import com.example.models.PlantSettingsDoc
+import com.example.models.PlantTimingPolicy
 import com.example.models.UrgentRequestDoc
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -20,14 +23,24 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
+data class OrderSubmissionResult(
+  val orderId: String,
+  val plantStatusAtOrder: String,
+  val expectedOpenAtMillis: Long?,
+  val expectedDeliveryAtMillis: Long,
+  val nextOpenLabel: String?,
+  val expectedDeliveryLabel: String,
+  val plantStatusMessage: String,
+)
+
 interface CustomerOrdersRepository {
   fun observeCustomerOrders(customerId: String): Flow<List<OrderDoc>>
   fun observeCustomerDeliveries(customerId: String): Flow<List<DeliveryDoc>>
   fun observeCustomerUrgentRequests(customerId: String): Flow<List<UrgentRequestDoc>>
   suspend fun submitOrder(
     bottleQuantity: Long,
-    deliveryDate: String,
-    timeSlot: String,
+    deliveryDate: String = "",
+    timeSlot: String = "",
     deliveryAddress: String,
     customerDisplayName: String,
     deliveryArea: String,
@@ -36,6 +49,16 @@ interface CustomerOrdersRepository {
     deliveryLatitude: Double? = null,
     deliveryLongitude: Double? = null,
   ): Result<String>
+  suspend fun submitOrderWithSchedule(
+    bottleQuantity: Long,
+    deliveryAddress: String,
+    customerDisplayName: String,
+    deliveryArea: String,
+    deliveryLandmark: String,
+    formattedNotes: String?,
+    deliveryLatitude: Double? = null,
+    deliveryLongitude: Double? = null,
+  ): Result<OrderSubmissionResult>
   suspend fun cancelPendingOrder(orderId: String): Result<Unit>
   suspend fun submitUrgentRequest(
     bottleQuantity: Long,
@@ -119,15 +142,31 @@ class FirestoreCustomerOrdersRepository(
     formattedNotes: String?,
     deliveryLatitude: Double?,
     deliveryLongitude: Double?,
-  ): Result<String> {
+  ): Result<String> = submitOrderWithSchedule(
+    bottleQuantity = bottleQuantity,
+    deliveryAddress = deliveryAddress,
+    customerDisplayName = customerDisplayName,
+    deliveryArea = deliveryArea,
+    deliveryLandmark = deliveryLandmark,
+    formattedNotes = formattedNotes,
+    deliveryLatitude = deliveryLatitude,
+    deliveryLongitude = deliveryLongitude,
+  ).map { it.orderId }
+
+  override suspend fun submitOrderWithSchedule(
+    bottleQuantity: Long,
+    deliveryAddress: String,
+    customerDisplayName: String,
+    deliveryArea: String,
+    deliveryLandmark: String,
+    formattedNotes: String?,
+    deliveryLatitude: Double?,
+    deliveryLongitude: Double?,
+  ): Result<OrderSubmissionResult> {
     var path = FirestoreCollections.ORDERS
     return try {
       val uid = requireUserId()
       require(bottleQuantity in 1L..200L) { "Bottle quantity must be between 1 and 200." }
-      val cleanDate = deliveryDate.trim().take(20)
-      require(cleanDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) { "Please select a valid delivery date." }
-      val cleanSlot = timeSlot.trim().take(60)
-      require(cleanSlot.isNotEmpty()) { "Please select a delivery time slot." }
       val cleanAddress = deliveryAddress.trim().take(240)
       require(cleanAddress.isNotEmpty()) { "Please add a delivery address before placing an order." }
       val cleanName = customerDisplayName.trim().take(100)
@@ -135,21 +174,41 @@ class FirestoreCustomerOrdersRepository(
       val cleanLandmark = deliveryLandmark.trim().take(100)
       val cleanNotes = formattedNotes?.trim()?.take(300)?.ifBlank { null }
 
+      // Always read the latest Admin-configured plant operating hours from Firestore (no hardcoded schedule).
+      val settingsPath = "${FirestoreCollections.PLANT_SETTINGS}/${PlantTimingPolicy.PLANT_SETTINGS_DOC_ID}"
+      val plantSettings = runCatching {
+        val snap = db.document(settingsPath).get().await()
+        if (snap.exists()) snap.toObject(PlantSettingsDoc::class.java) else null
+      }.getOrNull()
+      val nowMillis = System.currentTimeMillis()
+      val evaluated = PlantTimingPolicy.evaluate(plantSettings, nowMillis)
+      val deliveryDateIso = PlantTimingPolicy.formatIsoDateKarachi(
+        evaluated.nextOpenAtMillis ?: nowMillis,
+      )
+
       val docRef = db.collection(FirestoreCollections.ORDERS).document()
       path = "${FirestoreCollections.ORDERS}/${docRef.id}"
       val payload = mutableMapOf<String, Any>(
         "customerId" to uid,
         "bottleQuantity" to bottleQuantity,
-        "timeSlot" to cleanSlot,
-        "deliveryDate" to cleanDate,
+        "deliveryDate" to deliveryDateIso,
         "deliveryAddress" to cleanAddress,
         "customerDisplayName" to cleanName,
         "deliveryArea" to cleanArea,
         "deliveryLandmark" to cleanLandmark,
+        "plantStatusAtOrder" to evaluated.statusWire,
+        "deliveryWindowMinutes" to PlantTimingPolicy.DEFAULT_DELIVERY_WINDOW_MINUTES,
+        "expectedDeliveryAt" to Timestamp(java.util.Date(evaluated.expectedDeliveryAtMillis)),
         "status" to "pending",
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
       )
+      evaluated.nextOpenAtMillis?.let { openMs ->
+        payload["expectedOpenAt"] = Timestamp(java.util.Date(openMs))
+      }
+      evaluated.nextOpenLabel?.take(80)?.let { openLabel ->
+        payload["nextOpenTimeLabel"] = openLabel
+      }
       if (cleanNotes != null) {
         payload["notes"] = cleanNotes
       }
@@ -158,7 +217,17 @@ class FirestoreCustomerOrdersRepository(
         payload["deliveryLongitude"] = deliveryLongitude!!
       }
       docRef.set(payload).await()
-      Result.success(docRef.id)
+      Result.success(
+        OrderSubmissionResult(
+          orderId = docRef.id,
+          plantStatusAtOrder = evaluated.statusWire,
+          expectedOpenAtMillis = evaluated.nextOpenAtMillis,
+          expectedDeliveryAtMillis = evaluated.expectedDeliveryAtMillis,
+          nextOpenLabel = evaluated.nextOpenLabel,
+          expectedDeliveryLabel = evaluated.expectedDeliveryLabel,
+          plantStatusMessage = evaluated.reason,
+        ),
+      )
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {

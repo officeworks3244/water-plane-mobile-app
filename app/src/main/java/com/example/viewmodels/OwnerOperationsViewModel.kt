@@ -229,12 +229,30 @@ class OwnerOperationsViewModel(
     }
   }
 
-  fun assignOrderToRider(order: OrderDoc, rider: RiderProfileDoc) {
+  fun confirmOrder(orderId: String) {
     if (_opsBanner.value.isProcessing) return
     _opsBanner.value = OwnerActionState(isProcessing = true)
     viewModelScope.launch {
+      repository.confirmOrder(orderId)
+        .onSuccess { _opsBanner.value = OwnerActionState(bannerMessage = "Order confirmed. You can now assign a rider.") }
+        .onFailure { _opsBanner.value = OwnerActionState(bannerMessage = it.localizedMessage ?: "Failed to confirm order.", isError = true) }
+    }
+  }
+
+  fun assignOrderToRider(order: OrderDoc, rider: RiderProfileDoc) {
+    if (_opsBanner.value.isProcessing) return
+    val isReassign = !order.riderId.isNullOrBlank()
+    _opsBanner.value = OwnerActionState(isProcessing = true)
+    viewModelScope.launch {
       repository.assignOrderToRider(order, rider)
-        .onSuccess { _opsBanner.value = OwnerActionState(bannerMessage = "Order assigned to ${rider.fullName}.") }
+        .onSuccess {
+          val msg = if (isReassign) {
+            "Order reassigned to ${rider.fullName}."
+          } else {
+            "Order assigned to ${rider.fullName}."
+          }
+          _opsBanner.value = OwnerActionState(bannerMessage = msg)
+        }
         .onFailure { _opsBanner.value = OwnerActionState(bannerMessage = it.localizedMessage ?: "Order assignment failed.", isError = true) }
     }
   }

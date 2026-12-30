@@ -98,9 +98,6 @@ fun CustomerProfileHubContent(
     liveCustomerDoc?.address?.isNotBlank() == true,
     liveCustomerDoc?.area?.isNotBlank() == true,
     liveCustomerDoc?.landmark?.isNotBlank() == true,
-    liveCustomerDoc?.paymentPlan?.isNotBlank() == true,
-    (liveCustomerDoc?.dailyBottleQuantity ?: 0L) > 0L,
-    liveCustomerDoc?.preferredTimeSlot?.isNotBlank() == true,
   )
   val profileCompletionPercent = profileFields.count { it } * 100 / profileFields.size
 
@@ -297,13 +294,6 @@ fun CustomerProfileHubContent(
               onClick = onManageAddresses,
               testTag = "profile_addresses_tile",
             )
-            ProfileNavTile(
-              icon = Icons.Outlined.Tune,
-              title = localizedString(R.string.profile_prefs_title),
-              subtitle = localizedString(R.string.profile_prefs_subtitle),
-              onClick = onOrderPreferences,
-              testTag = "profile_prefs_tile",
-            )
           }
         }
 
@@ -331,27 +321,6 @@ fun CustomerProfileHubContent(
             ProfileInfoRow(Icons.Outlined.VerifiedUser, localizedString(R.string.profile_status_label), statusDisplay)
             HorizontalDivider(color = extended.subtleBorder, modifier = Modifier.padding(vertical = 10.dp))
             ProfileInfoRow(Icons.Outlined.CalendarMonth, localizedString(R.string.profile_reg_date_label), regDateDisplay)
-          }
-        }
-
-        Surface(
-          modifier = Modifier.fillMaxWidth(),
-          shape = MaterialTheme.shapes.large,
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, extended.subtleBorder),
-        ) {
-          Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-              text = localizedString(R.string.profile_section_prefs),
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-              color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            ProfileInfoRow(Icons.Outlined.CalendarMonth, localizedString(R.string.prefs_plan_section), planDisplay)
-            HorizontalDivider(color = extended.subtleBorder, modifier = Modifier.padding(vertical = 10.dp))
-            ProfileInfoRow(Icons.Outlined.WaterDrop, localizedString(R.string.bottle_daily_qty), qtyDisplay)
-            HorizontalDivider(color = extended.subtleBorder, modifier = Modifier.padding(vertical = 10.dp))
-            ProfileInfoRow(Icons.Outlined.Schedule, localizedString(R.string.prefs_slot_section), slotDisplay)
           }
         }
 

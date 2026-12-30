@@ -10,11 +10,16 @@ import com.example.models.OrderDoc
 import com.example.models.OrderHistoryFilter
 import com.example.models.OrderListItem
 import com.example.models.OrderNotesCodec
+import com.example.models.PlantSettingsDoc
+import com.example.models.PlantTimingPolicy
 import com.example.models.UiState
 import com.example.models.UrgentRequestListItem
 import com.example.models.UrgentRequestReasonCodec
 import com.example.repositories.CustomerOrdersRepository
 import com.example.repositories.FirestoreCustomerOrdersRepository
+import com.example.repositories.FirestorePlantSettingsRepository
+import com.example.repositories.PlantSettingsRepository
+import com.example.utils.PhoneNormalizer
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,13 +40,19 @@ data class OrdersActionState(
   val bannerMessage: String? = null,
   val isError: Boolean = false,
   val lastCreatedOrderCode: String? = null,
+  val lastCreatedOrder: OrderListItem? = null,
   val lastCreatedUrgentCode: String? = null,
 )
 
 class OrdersViewModel(
   private val uid: String,
   private val repository: CustomerOrdersRepository,
+  private val plantSettingsRepository: PlantSettingsRepository? = null,
 ) : ViewModel() {
+
+  val plantSettingsState: StateFlow<PlantSettingsDoc?> =
+    (plantSettingsRepository?.observePlantSettings() ?: kotlinx.coroutines.flow.flowOf(null))
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
 
   private val _historyFilter = MutableStateFlow(OrderHistoryFilter.ALL)
   val historyFilter: StateFlow<OrderHistoryFilter> = _historyFilter.asStateFlow()
@@ -95,11 +106,13 @@ class OrdersViewModel(
 
   fun submitOrder(
     bottleQuantity: Int,
-    deliveryDate: String,
-    timeSlot: String,
+    deliveryDate: String = "",
+    timeSlot: String = "",
     deliveryAddress: String,
     customerNote: String,
     customerDisplayName: String = "",
+    customerPhone: String? = null,
+    requirePhoneCheck: Boolean = false,
     area: String = "",
     landmark: String = "",
     deliveryLatitude: Double? = null,
@@ -115,8 +128,27 @@ class OrdersViewModel(
       }
       return
     }
+    if (requirePhoneCheck && !PhoneNormalizer.isValidPhone(customerPhone)) {
+      _actionState.update {
+        OrdersActionState(
+          bannerMessage = "Please complete your profile with a valid phone number before placing an order.",
+          isError = true,
+        )
+      }
+      return
+    }
+    if (deliveryAddress.trim().length < 5) {
+      _actionState.update {
+        OrdersActionState(
+          bannerMessage = "Please add a delivery address before placing an order.",
+          isError = true,
+        )
+      }
+      return
+    }
+    val effectiveDate = deliveryDate.ifBlank { PlantTimingPolicy.formatIsoDateKarachi(System.currentTimeMillis()) }
     val formattedNotes = OrderNotesCodec.format(
-      deliveryDate = deliveryDate,
+      deliveryDate = effectiveDate,
       deliveryAddress = deliveryAddress,
       customerNote = customerNote,
       customerName = customerDisplayName,
@@ -125,10 +157,8 @@ class OrdersViewModel(
     )
     _actionState.update { OrdersActionState(isSubmittingOrder = true) }
     viewModelScope.launch {
-      val result = repository.submitOrder(
+      val result = repository.submitOrderWithSchedule(
         bottleQuantity = bottleQuantity.toLong(),
-        deliveryDate = deliveryDate,
-        timeSlot = timeSlot,
         deliveryAddress = deliveryAddress,
         customerDisplayName = customerDisplayName,
         deliveryArea = area,
@@ -137,14 +167,41 @@ class OrdersViewModel(
         deliveryLatitude = deliveryLatitude,
         deliveryLongitude = deliveryLongitude,
       )
-      result.onSuccess { docId ->
-        val shortCode = docId.take(8).uppercase()
+      result.onSuccess { submission ->
+        val shortCode = submission.orderId.take(8).uppercase()
+        val nowMillis = System.currentTimeMillis()
+        val createdItem = OrderListItem(
+          orderId = submission.orderId,
+          shortOrderCode = shortCode,
+          orderDateLabel = OrderListItem.formatTimestamp(com.google.firebase.Timestamp(java.util.Date(nowMillis))) ?: "",
+          requestedDateLabel = effectiveDate,
+          requestedQuantity = bottleQuantity.toLong(),
+          actualDeliveredQuantity = null,
+          timeSlot = "",
+          displayStatus = com.example.models.OrderDisplayStatus.PENDING,
+          deliveryAddress = deliveryAddress.trim(),
+          customerNote = customerNote.trim(),
+          deliveryCompletionDateLabel = null,
+          createdAtMillis = nowMillis,
+          plantStatusAtOrder = submission.plantStatusAtOrder,
+          expectedOpenAtMillis = submission.expectedOpenAtMillis,
+          expectedDeliveryAtMillis = submission.expectedDeliveryAtMillis,
+          deliveryWindowMinutes = PlantTimingPolicy.DEFAULT_DELIVERY_WINDOW_MINUTES,
+          nextOpenTimeLabel = submission.nextOpenLabel,
+        )
+        val msg = if (submission.plantStatusAtOrder.equals("closed", ignoreCase = true)) {
+          val openPart = submission.nextOpenLabel ?: "when the plant reopens"
+          "Order #$shortCode received! Plant is currently closed. Opens at $openPart — expected delivery: ${submission.expectedDeliveryLabel}."
+        } else {
+          "Order #$shortCode placed! Estimated delivery within 1 hour (${submission.expectedDeliveryLabel})."
+        }
         _actionState.update {
           OrdersActionState(
             isSubmittingOrder = false,
-            bannerMessage = "Order #$shortCode submitted.",
+            bannerMessage = msg,
             isError = false,
             lastCreatedOrderCode = shortCode,
+            lastCreatedOrder = createdItem,
           )
         }
       }.onFailure { error ->
@@ -237,6 +294,10 @@ class OrdersViewModel(
     _actionState.update { it.copy(bannerMessage = null, isError = false) }
   }
 
+  fun consumeLastCreatedOrder() {
+    _actionState.update { it.copy(lastCreatedOrder = null) }
+  }
+
   private fun mergeOrdersAndDeliveries(
     orders: List<OrderDoc>,
     deliveries: List<DeliveryDoc>,
@@ -282,6 +343,7 @@ class OrdersViewModel(
       return OrdersViewModel(
         uid = uid,
         repository = FirestoreCustomerOrdersRepository(db, auth),
+        plantSettingsRepository = FirestorePlantSettingsRepository(db, auth),
       ) as T
     }
   }

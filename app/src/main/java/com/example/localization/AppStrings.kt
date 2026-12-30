@@ -1012,6 +1012,150 @@ interface AppStrings {
   val demoRecentActivities: List<DemoActivityStrings>
   val demoNotifications: List<DemoNotificationStrings>
 
+  // In-app maps & location
+  val inAppMapSubtitle: String
+  val inAppMapRecenter: String
+  val inAppMapLoading: String
+  val inAppMapOfflineHint: String
+  fun inAppMapMarkerCount(count: Int): String
+  val deliveryAddressLabel: String
+  val locationUnavailableShort: String
+  val closeLabel: String
+  val doneLabel: String
+  val locationPinSavedLabel: String
+  val locationViewOnInAppMap: String
+  val roleRiderShort: String
+  val roleCustomerShort: String
+  fun ownerLiveTrackingTitle(count: Int): String
+  val ownerLiveTrackingSubtitle: String
+  val ownerViewAllRidersMap: String
+  val ownerLoadingLocations: String
+  val ownerLocationErrorTitle: String
+  val ownerNoRidersTitle: String
+  val ownerNoRidersLocationSub: String
+  val ownerNoRidersDutySub: String
+  val riderOnDutyBadge: String
+  val riderOffDutyBadge: String
+  val ownerLiveGpsBadge: String
+  val ownerLastKnownPending: String
+  val ownerLastKnownOffDuty: String
+  val locationPermissionDeniedShort: String
+  val locationGpsDisabledShort: String
+  val ownerWaitingGps: String
+  val ownerTrackingStopped: String
+  val ownerRiderPermissionDeniedHint: String
+  val ownerRiderGpsOffHint: String
+  val ownerWaitingGpsHint: String
+  val ownerTrackingStoppedHint: String
+
+  // Period filters, billing & order status
+  val periodFilterAll: String
+  val periodFilterAllOrders: String
+  val periodFilterWeekly: String
+  val periodFilterMonthly: String
+  val periodFilterYearly: String
+  val billingDeliveredQtyLabel: String
+  val billingChargedAmountLabel: String
+  val billingEmptyForPeriodSub: String
+  val statusConfirmed: String
+
+  // Order countdown & plant status banner
+  val countdownActiveLabel: String
+  fun countdownExpectedBy(label: String): String
+  val countdownPlantClosedTitle: String
+  fun countdownOpensAt(openLabel: String, untilOpen: String): String
+  fun countdownClosedDeliveryHint(expectedLabel: String): String
+  val countdownExpiredTitle: String
+  val countdownExpiredBody: String
+  val plantOpenBannerTitle: String
+  val plantClosedBannerTitle: String
+  fun plantOpenBannerHours(open: String, close: String): String
+  val plantOpenBannerDefault: String
+  val plantNextOpenFallback: String
+  fun plantClosedBannerBody(openText: String): String
+
+  // Animated success modals
+  val orderSuccessModalTitle: String
+  fun orderSuccessModalSubtitle(code: String): String
+  val orderSuccessViewDetailsCta: String
+  val deliveryPartialSuccessTitle: String
+  val deliverySuccessTitle: String
+  fun deliverySuccessSubtitle(code: String, customer: String): String
+  val riderPaymentCollectedLabel: String
+
+  // Owner dashboard, orders & assignment workflow
+  val kpiTotalCustomers: String
+  val kpiActiveRiders: String
+  val kpiTodaysOrders: String
+  val kpiCompletedDeliveries: String
+  val kpiPendingDeliveries: String
+  val kpiFailedDeliveries: String
+  val kpiDailyCollections: String
+  val kpiMonthlyBilling: String
+  val kpiOutstandingAmount: String
+  val kpiFullBottleStock: String
+  val kpiPendingEmpties: String
+  val kpiPaymentApprovals: String
+  val kpiOpenComplaints: String
+  val kpiUrgentRequests: String
+  fun pendingOrdersBannerTitle(count: Int): String
+  val pendingOrdersBannerSub: String
+  val viewAllLabel: String
+  val addressNotSpecified: String
+  val reviewOrderLabel: String
+  val confirmOrderCta: String
+  val plantOverviewTitle: String
+  val riderDutyStatusTitle: String
+  val noAreaLabel: String
+  fun loadedBottlesShort(count: Long): String
+  val ownerOrdersSubtitle: String
+  val filterAll: String
+  val filterToday: String
+  val filterClosedPlant: String
+  val filterUpcoming: String
+  val ownerNoOrdersTitle: String
+  val ownerNoOrdersSub: String
+  val unassignedLabel: String
+  val oneHourDeliveryWindowLabel: String
+  val placedWhilePlantClosed: String
+  val opensAtShort: String
+  val deliveryWord: String
+  val notePrefix: String
+  val confirmBeforeAssignHint: String
+  val reassignRiderCta: String
+  val assignRiderCta: String
+  fun reassignRiderDialogTitle(qty: Long): String
+  fun assignRiderDialogTitle(qty: Long): String
+  val reassignConfirmTitle: String
+  fun reassignConfirmBody(currentName: String, newName: String): String
+  val noActiveRidersAvailable: String
+  fun currentlyAssignedRiderLine(name: String): String
+  val currentLabel: String
+
+  // Rider payment collection summary & dialog
+  val riderPaymentSummaryTitle: String
+  val riderCustomerLabel: String
+  val currentDeliveryAmountLabel: String
+  val totalPayableLabel: String
+  val alreadyPaidLabel: String
+  val paymentMethodLabel: String
+  val paymentMethodCash: String
+  val riderCashDialogTitle: String
+  val stopLabel: String
+  fun riderRemainingPayableHint(amount: String): String
+  val collectionCategoryLabel: String
+  val digitalPendingVerificationNote: String
+  val paymentReceivedToggleLabel: String
+  val amountReceivedPkrLabel: String
+  val enterAmountPkrHint: String
+  val transactionRefOptionalLabel: String
+  val collectionDateLabel: String
+  val optionalNoteLabel: String
+  val submittedForAdminReviewNote: String
+  val invalidDateFormatError: String
+  val invalidAmountRangeError: String
+  val saveCollectionCta: String
+
   fun byStringRes(@StringRes id: Int): String? = when (id) {
     R.string.app_name -> appName
     R.string.brand_tagline -> brandTagline
@@ -1371,6 +1515,7 @@ fun AppStrings.deliveryStatusLabel(status: DeliveryStatus): String = when (statu
 
 fun AppStrings.orderStatusLabel(status: OrderDisplayStatus): String = when (status) {
   OrderDisplayStatus.PENDING -> statusPending
+  OrderDisplayStatus.CONFIRMED -> statusConfirmed
   OrderDisplayStatus.ASSIGNED -> statusAssigned
   OrderDisplayStatus.OUT_FOR_DELIVERY -> statusOutForDelivery
   OrderDisplayStatus.DELIVERED -> statusDelivered
@@ -1483,6 +1628,7 @@ fun AppStrings.ownerTabLabel(tab: OwnerConsoleTab): String = when (tab) {
   OwnerConsoleTab.HANDOVER -> ownerTabHandover
   OwnerConsoleTab.COMPLAINTS -> ownerTabComplaints
   OwnerConsoleTab.LOCATION -> ownerTabLocation
+  OwnerConsoleTab.SETTINGS -> "Plant Timings"
   OwnerConsoleTab.REPORTS -> ownerTabReports
 }
 

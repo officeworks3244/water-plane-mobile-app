@@ -136,6 +136,7 @@ class AquaFlowAdminAuthTest {
     override suspend fun updateRiderStatus(uid: String, newStatus: String) = Result.success(Unit)
     override suspend fun recordRiderLoadedStock(riderId: String, loadedFullBottles: Long, fullReturned: Long?) = Result.success(Unit)
     override suspend fun sendRiderPasswordReset(email: String) = Result.success(Unit)
+    override suspend fun confirmOrder(orderId: String) = Result.success(Unit)
     override suspend fun assignOrderToRider(order: OrderDoc, rider: RiderProfileDoc) = Result.success(Unit)
     override suspend fun updateOrderStatus(orderId: String, status: String, notes: String?) = Result.success(Unit)
     override suspend fun recordDailyPlantStock(recordDate: String, filledBottles: Long, emptyBottles: Long, damagedBottles: Long) = Result.success(Unit)
@@ -191,8 +192,9 @@ class AquaFlowAdminAuthTest {
 
   @Test
   fun singlePrimaryOwner_seesAllRequiredTabsIncludingDeliveries_andNoMultiAdminTab() {
-    assertEquals(14, OwnerConsoleTab.entries.size)
+    assertEquals(15, OwnerConsoleTab.entries.size)
     assertTrue(OwnerConsoleTab.entries.contains(OwnerConsoleTab.DELIVERIES))
+    assertTrue(OwnerConsoleTab.entries.contains(OwnerConsoleTab.SETTINGS))
 
     composeTestRule.setContent {
       AquaFlowTheme {

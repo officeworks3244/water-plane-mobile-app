@@ -23,21 +23,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notes
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WaterDrop
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,32 +53,25 @@ import com.example.components.AquaNoticeBanner
 import com.example.components.AquaPrimaryButton
 import com.example.components.AquaTextField
 import com.example.components.DailyBottleQuantityPicker
-import com.example.components.DeliveryDateChipRow
-import com.example.components.DeliveryTimeSlotSelector
-import com.example.components.OrderStatusBadge
+import com.example.components.OrderCountdownCard
 import com.example.components.OrderSummaryCard
+import com.example.components.PlantStatusBanner
 import com.example.components.ProfileStatusBanner
 import com.example.components.SavedAddressPicker
 import com.example.components.SectionCard
 import com.example.components.adaptiveHorizontalPadding
-import com.example.localization.LocalAppLanguage
 import com.example.localization.LocalAppStrings
-import com.example.localization.bidiLtr
-import com.example.localization.displayTimeSlot
 import com.example.localization.localizedString
 import com.example.models.AuthNoticeKind
 import com.example.models.CustomerProfileDoc
 import com.example.models.DeliveryAddress
-import com.example.models.DeliveryTimeSlot
-import com.example.models.OrderDisplayStatus
 import com.example.models.OrderListItem
 import com.example.models.OrderNotesCodec
+import com.example.models.PlantSettingsDoc
+import com.example.models.PlantTimingPolicy
 import com.example.ui.theme.AquaFlowThemeTokens
+import com.example.utils.PhoneNormalizer
 import com.example.utils.Validators
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,39 +97,22 @@ fun CustomerOrdersHubScreen(
   onOpenPreferences: () -> Unit,
   onManageAddresses: () -> Unit,
   modifier: Modifier = Modifier,
+  plantSettings: PlantSettingsDoc? = null,
+  onCompleteProfile: () -> Unit = onManageAddresses,
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
-  val language = LocalAppLanguage.current
   val focusManager = LocalFocusManager.current
 
-  val todayIso = remember {
-    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-  }
-  val tomorrowIso = remember {
-    val cal = Calendar.getInstance()
-    cal.add(Calendar.DAY_OF_YEAR, 1)
-    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(cal.time)
-  }
-
   val defaultQty = (customerDoc?.dailyBottleQuantity ?: 2L).coerceIn(1L, 200L).toString()
-  val defaultSlot = DeliveryTimeSlot.fromStored(customerDoc?.preferredTimeSlot)
   val defaultInstructions = customerDoc?.defaultDeliveryInstructions.orEmpty().trim()
-  val defaultPlanLabel = if (customerDoc?.paymentPlan?.lowercase() == "daily") {
-    strings.prefsPlanDailyTitle
-  } else {
-    strings.prefsPlanMonthlyTitle
-  }
 
   var quantityText by rememberSaveable(customerDoc?.uid, defaultQty) { mutableStateOf(defaultQty) }
-  var selectedDateIso by rememberSaveable { mutableStateOf(todayIso) }
-  var selectedSlot by rememberSaveable(customerDoc?.uid, defaultSlot.name) { mutableStateOf<DeliveryTimeSlot?>(defaultSlot) }
   var selectedAddressId by rememberSaveable { mutableStateOf<String?>(savedAddresses.firstOrNull()?.id) }
   var noteText by rememberSaveable(customerDoc?.uid, defaultInstructions) { mutableStateOf(defaultInstructions) }
   var qtyErr by rememberSaveable { mutableStateOf<Int?>(null) }
-  var slotErr by rememberSaveable { mutableStateOf<String?>(null) }
+  var addressErr by rememberSaveable { mutableStateOf<String?>(null) }
   var noteErr by rememberSaveable { mutableStateOf<Int?>(null) }
-  var showDatePicker by remember { mutableStateOf(false) }
 
   val activeAddress = savedAddresses.firstOrNull { it.id == selectedAddressId }
     ?: savedAddresses.firstOrNull { it.isDefault }
@@ -149,18 +121,28 @@ fun CustomerOrdersHubScreen(
     listOf(addr.displaySummary(), addr.area).filter { it.isNotBlank() }.joinToString(", ")
   } ?: customerDoc?.address.orEmpty()
 
+  val isProfileMissingPhone = isAuthenticated && customerDoc != null && !PhoneNormalizer.isValidPhone(customerDoc.phone)
+  val isProfileMissingAddress = isAuthenticated && resolvedAddressText.trim().length < 5
+  val isProfileIncomplete = isProfileMissingPhone || isProfileMissingAddress
+
+  val plantEvaluated = remember(plantSettings) { PlantTimingPolicy.evaluate(plantSettings) }
+
   fun handleSubmit() {
     focusManager.clearFocus()
     qtyErr = Validators.validateDailyQuantity(quantityText)
-    slotErr = if (selectedSlot == null) strings.ordersSlotRequiredError else null
-    val previewFormatted = OrderNotesCodec.format(selectedDateIso, resolvedAddressText, noteText)
+    addressErr = when {
+      isProfileMissingPhone -> "Please add a valid phone number in your profile before ordering."
+      isProfileMissingAddress -> "Please add a delivery address before placing an order."
+      else -> null
+    }
+    val todayKarachi = PlantTimingPolicy.formatIsoDateKarachi(System.currentTimeMillis())
+    val previewFormatted = OrderNotesCodec.format(todayKarachi, resolvedAddressText, noteText)
     noteErr = Validators.validateCombinedNoteLength(previewFormatted.length)
-    val chosenSlot = selectedSlot
-    if (qtyErr == null && slotErr == null && noteErr == null && chosenSlot != null) {
+    if (qtyErr == null && addressErr == null && noteErr == null) {
       onSubmitOrder(
         quantityText.trim().toInt(),
-        selectedDateIso,
-        chosenSlot.label,
+        todayKarachi,
+        "",
         resolvedAddressText,
         noteText.trim(),
       )
@@ -225,46 +207,45 @@ fun CustomerOrdersHubScreen(
       }
     }
 
-    // Current Regular Delivery Configuration
+    // Live Plant Open / Closed Status Banner
     item {
-      SectionCard(
-        title = localizedString(R.string.orders_config_section),
-        icon = Icons.Outlined.CalendarMonth,
-      ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          ConfigLine(localizedString(R.string.prefs_plan_section), defaultPlanLabel)
-          ConfigLine(localizedString(R.string.bottle_daily_qty), bidiLtr("$defaultQty × 19L", language))
-          ConfigLine(
-            localizedString(R.string.prefs_slot_section),
-            strings.displayTimeSlot(defaultSlot.wireValue, language),
-          )
-          ConfigLine(
-            localizedString(R.string.profile_address_label),
-            resolvedAddressText.ifBlank { strings.prefsNoAddressYet },
-          )
-          if (isAuthenticated) {
-            Spacer(modifier = Modifier.height(2.dp))
-            TextButton(
-              onClick = onOpenPreferences,
-              modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag("orders_manage_prefs_button"),
-            ) {
-              Text(
-                text = localizedString(R.string.orders_config_manage_cta),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
-              )
-            }
+      PlantStatusBanner(plantSettings = plantSettings)
+    }
+
+    // Incomplete Profile Warning
+    if (isProfileIncomplete) {
+      item {
+        SectionCard(
+          title = "Complete Your Profile to Order",
+          icon = Icons.Outlined.Place,
+        ) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+              text = when {
+                isProfileMissingPhone && isProfileMissingAddress ->
+                  "Please add your phone number and delivery address before placing a water order."
+                isProfileMissingPhone ->
+                  "Please add a valid phone number so we can reach you for delivery."
+                else ->
+                  "Please add your delivery address before placing a water order."
+              },
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AquaPrimaryButton(
+              text = "Complete Profile",
+              onClick = if (isProfileMissingPhone) onCompleteProfile else onManageAddresses,
+              testTag = "orders_complete_profile_cta",
+            )
           }
         }
       }
     }
 
-    // Active Regular Delivery Status
+    // Active Order Status + Live Countdown
     if (isAuthenticated) {
       item {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -279,6 +260,7 @@ fun CustomerOrdersHubScreen(
             )
           }
           if (activeOrder != null) {
+            OrderCountdownCard(order = activeOrder)
             OrderSummaryCard(
               item = activeOrder,
               onClick = { onOpenOrderDetails(activeOrder) },
@@ -326,13 +308,6 @@ fun CustomerOrdersHubScreen(
             onClick = onOpenUrgentRequest,
             testTag = "orders_open_urgent_tile",
           )
-          OrderNavTile(
-            icon = Icons.Outlined.Tune,
-            title = localizedString(R.string.orders_prefs_tile_title),
-            subtitle = localizedString(R.string.orders_prefs_tile_sub),
-            onClick = onOpenPreferences,
-            testTag = "orders_open_prefs_tile",
-          )
         }
       }
     }
@@ -352,43 +327,6 @@ fun CustomerOrdersHubScreen(
             },
             errorText = qtyErr?.let { localizedString(it) },
           )
-
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-              text = localizedString(R.string.orders_date_label),
-              style = MaterialTheme.typography.titleSmall,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            DeliveryDateChipRow(
-              selectedDateIso = selectedDateIso,
-              todayIso = todayIso,
-              tomorrowIso = tomorrowIso,
-              onSelectDate = { selectedDateIso = it },
-              onPickCustomDate = { showDatePicker = true },
-            )
-          }
-
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-              text = localizedString(R.string.prefs_slot_section),
-              style = MaterialTheme.typography.titleSmall,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            DeliveryTimeSlotSelector(
-              selectedSlot = selectedSlot ?: defaultSlot,
-              onSelectSlot = {
-                selectedSlot = it
-                slotErr = null
-              },
-            )
-            if (!slotErr.isNullOrBlank()) {
-              Text(
-                text = slotErr.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-              )
-            }
-          }
 
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -419,14 +357,32 @@ fun CustomerOrdersHubScreen(
               SavedAddressPicker(
                 addresses = savedAddresses,
                 selectedAddressId = selectedAddressId,
-                onSelectAddress = { selectedAddressId = it.id },
+                onSelectAddress = {
+                  selectedAddressId = it.id
+                  addressErr = null
+                },
               )
             } else {
+              Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, extended.subtleBorder),
+              ) {
+                Text(
+                  text = if (resolvedAddressText.isNotBlank()) resolvedAddressText
+                  else strings.prefsNoAddressYet,
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.padding(12.dp),
+                )
+              }
+            }
+            if (!addressErr.isNullOrBlank()) {
               Text(
-                text = if (resolvedAddressText.isNotBlank()) resolvedAddressText
-                else strings.prefsNoAddressYet,
+                text = addressErr.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.error,
               )
             }
           }
@@ -454,14 +410,18 @@ fun CustomerOrdersHubScreen(
 
           AquaNoticeBanner(
             kind = AuthNoticeKind.INFO,
-            title = strings.prefsBottlePricingTitle,
-            message = localizedString(R.string.orders_rate_protected_note),
+            title = if (plantEvaluated.isOpen) "1-Hour Delivery Window" else "Scheduled After Plant Opens",
+            message = if (plantEvaluated.isOpen) {
+              "No time slot needed. Your order delivers within 1 hour of placement."
+            } else {
+              "Plant is closed right now. Your order will be queued and delivered within 1 hour after reopening (${plantEvaluated.nextOpenLabel ?: "next opening time"})."
+            },
           )
 
           AquaPrimaryButton(
-            text = localizedString(R.string.orders_submit_cta),
+            text = if (plantEvaluated.isOpen) localizedString(R.string.orders_submit_cta) else "Place Order (Queued for Next Opening)",
             onClick = ::handleSubmit,
-            enabled = isAuthenticated,
+            enabled = isAuthenticated && !isProfileIncomplete,
             isLoading = isSubmitting,
             leadingIcon = Icons.Outlined.WaterDrop,
             testTag = "orders_submit_button",
@@ -474,36 +434,6 @@ fun CustomerOrdersHubScreen(
       Spacer(modifier = Modifier.height(8.dp))
     }
   }
-  }
-
-  if (showDatePicker) {
-    val datePickerState = rememberDatePickerState()
-    DatePickerDialog(
-      onDismissRequest = { showDatePicker = false },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            datePickerState.selectedDateMillis?.let { millis ->
-              selectedDateIso = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(millis))
-            }
-            showDatePicker = false
-          },
-          modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-          Text(localizedString(R.string.addresses_save_cta))
-        }
-      },
-      dismissButton = {
-        TextButton(
-          onClick = { showDatePicker = false },
-          modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-          Text(localizedString(R.string.addresses_cancel_cta))
-        }
-      },
-    ) {
-      DatePicker(state = datePickerState)
-    }
   }
 }
 

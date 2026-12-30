@@ -97,7 +97,11 @@ fun AquaFlowNavHost(
         AccountRole.OWNER, AccountRole.ADMIN -> NavRoutes.ROUTE_OWNER_DASHBOARD
         AccountRole.RIDER -> NavRoutes.ROUTE_RIDER_DASHBOARD
         AccountRole.CUSTOMER -> {
-          NavRoutes.ROUTE_CUSTOMER_PORTAL
+          if (signedIn.needsCustomerProfileCompletion) {
+            NavRoutes.ROUTE_CUSTOMER_PROFILE_COMPLETION
+          } else {
+            NavRoutes.ROUTE_CUSTOMER_PORTAL
+          }
         }
       }
       val customerSubRoutes = setOf(
@@ -165,9 +169,19 @@ fun AquaFlowNavHost(
       enterTransition = { fadeIn(tween(200)) },
       exitTransition = { fadeOut(tween(280)) },
     ) {
+      var splashAnimationDone by remember { mutableStateOf(false) }
+      LaunchedEffect(splashAnimationDone, authState.sessionState) {
+        if (splashAnimationDone && authState.sessionState is AuthSessionState.SignedOut) {
+          navController.navigate(NavRoutes.ROUTE_ROLE_SELECTION) {
+            popUpTo(NavRoutes.ROUTE_SPLASH) { inclusive = true }
+            launchSingleTop = true
+          }
+        }
+      }
       SplashScreen(
         onNavigateToWelcome = {
-          if (signedIn == null) {
+          splashAnimationDone = true
+          if (authState.sessionState is AuthSessionState.SignedOut) {
             navController.navigate(NavRoutes.ROUTE_ROLE_SELECTION) {
               popUpTo(NavRoutes.ROUTE_SPLASH) { inclusive = true }
               launchSingleTop = true
@@ -844,8 +858,24 @@ fun AquaFlowNavHost(
                   referenceId = refId,
                 )
               },
+              onRecordPaymentWithMethod = { type, method, txRef, received, amount, date, note, refId ->
+                riderViewModel.submitCashCollection(
+                  item = delivery,
+                  collectionType = type,
+                  cashReceived = received,
+                  amountReceived = amount,
+                  paymentDate = date,
+                  note = note,
+                  referenceId = refId,
+                  paymentMethod = method,
+                  transactionRef = txRef,
+                )
+              },
+              completedDeliverySummary = actionState.completedDeliverySummary,
+              onDismissCompletionModal = riderViewModel::consumeCompletedDeliverySummary,
               onBack = {
                 riderViewModel.clearBanner()
+                riderViewModel.consumeCompletedDeliverySummary()
                 navController.popBackStack()
               },
             )

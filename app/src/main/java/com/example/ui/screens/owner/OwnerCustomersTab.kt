@@ -342,6 +342,10 @@ fun OwnerCustomersTabContent(
                     latitude = cust.defaultLatitude!!,
                     longitude = cust.defaultLongitude!!,
                     label = cust.fullName.ifBlank { "Customer Location" },
+                    addressHint = listOfNotNull(
+                      cust.address?.takeIf { it.isNotBlank() },
+                      cust.area?.takeIf { it.isNotBlank() },
+                    ).joinToString(", "),
                   )
                 }
               }
@@ -455,6 +459,59 @@ fun AssignRiderDialog(
   onSelect: (RiderProfileDoc) -> Unit,
   currentRiderId: String? = null,
 ) {
+  val strings = com.example.localization.LocalAppStrings.current
+  val currentRider = remember(riders, currentRiderId) {
+    if (currentRiderId.isNullOrBlank()) null else riders.firstOrNull { it.uid == currentRiderId }
+  }
+  var pendingReassignRider by remember { mutableStateOf<RiderProfileDoc?>(null) }
+
+  if (pendingReassignRider != null) {
+    val target = pendingReassignRider!!
+    AlertDialog(
+      onDismissRequest = { pendingReassignRider = null },
+      properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .widthIn(max = 460.dp)
+        .testTag("confirm_reassign_rider_dialog"),
+      containerColor = MaterialTheme.colorScheme.surface,
+      title = { Text(strings.reassignConfirmTitle, fontWeight = FontWeight.Bold) },
+      text = {
+        Text(
+          text = strings.reassignConfirmBody(
+            currentRider?.fullName?.ifBlank { currentRider.email } ?: strings.roleRiderShort,
+            target.fullName.ifBlank { target.email },
+          ),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            pendingReassignRider = null
+            onSelect(target)
+          },
+          modifier = Modifier
+            .heightIn(min = 48.dp)
+            .testTag("confirm_reassign_rider_button"),
+        ) {
+          Text(strings.confirmCta, fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = { pendingReassignRider = null },
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+          Text(strings.cancelCta)
+        }
+      },
+    )
+    return
+  }
+
   AlertDialog(
     onDismissRequest = onDismiss,
     properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
@@ -467,12 +524,26 @@ fun AssignRiderDialog(
     title = { Text(title, fontWeight = FontWeight.Bold) },
     text = {
       if (riders.isEmpty()) {
-        Text("No active riders available. Add or activate a rider first.")
+        Text(strings.noActiveRidersAvailable)
       } else {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+          if (currentRider != null) {
+            Surface(
+              shape = RoundedCornerShape(10.dp),
+              color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text(
+                text = strings.currentlyAssignedRiderLine(currentRider.fullName.ifBlank { currentRider.email }),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              )
+            }
+          }
           riders.forEach { rider ->
             val isCurrent = !currentRiderId.isNullOrBlank() && rider.uid == currentRiderId
-            val dutyLabel = if (rider.dutyStatus.equals("on_duty", true)) "On Duty" else "Off Duty"
+            val dutyLabel = if (rider.dutyStatus.equals("on_duty", true)) strings.riderOnDutyBadge else strings.riderOffDutyBadge
             Surface(
               shape = RoundedCornerShape(12.dp),
               color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
@@ -483,7 +554,13 @@ fun AssignRiderDialog(
               modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .clickable { onSelect(rider) }
+                .clickable {
+                  if (!currentRiderId.isNullOrBlank() && !isCurrent) {
+                    pendingReassignRider = rider
+                  } else {
+                    onSelect(rider)
+                  }
+                }
                 .testTag("assign_rider_option_${rider.uid}"),
             ) {
               Row(
@@ -498,7 +575,7 @@ fun AssignRiderDialog(
                     color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                   )
                   val details = buildList {
-                    add(rider.assignedArea.ifBlank { "No area" })
+                    add(rider.assignedArea.ifBlank { strings.noAreaLabel })
                     rider.phone?.takeIf { it.isNotBlank() }?.let { add(it) }
                     add(dutyLabel)
                   }.joinToString(" • ")
@@ -514,7 +591,7 @@ fun AssignRiderDialog(
                     color = MaterialTheme.colorScheme.primary,
                   ) {
                     Text(
-                      text = "Current",
+                      text = strings.currentLabel,
                       style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                       color = MaterialTheme.colorScheme.onPrimary,
                       modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -528,7 +605,7 @@ fun AssignRiderDialog(
       }
     },
     confirmButton = {
-      TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Close") }
+      TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(strings.closeLabel) }
     },
   )
 }

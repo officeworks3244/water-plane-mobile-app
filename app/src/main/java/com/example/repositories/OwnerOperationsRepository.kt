@@ -80,6 +80,7 @@ interface OwnerOperationsRepository {
     rider: RiderProfileDoc,
   ): Result<Unit>
 
+  suspend fun confirmOrder(orderId: String): Result<Unit>
   suspend fun assignOrderToRider(order: OrderDoc, rider: RiderProfileDoc): Result<Unit>
   suspend fun updateOrderStatus(orderId: String, status: String, notes: String? = null): Result<Unit>
 
@@ -495,20 +496,59 @@ class FirestoreOwnerOperationsRepository(
     Result.failure(e)
   }
 
+  override suspend fun confirmOrder(orderId: String): Result<Unit> = try {
+    val actorUid = requireActorUid()
+    val orderRef = db.collection(FirestoreCollections.ORDERS).document(orderId)
+    db.runTransaction { tx ->
+      val ordSnap = tx.get(orderRef)
+      if (!ordSnap.exists()) {
+        throw IllegalStateException("Order not found.")
+      }
+      val currentStatus = ordSnap.getString("status").orEmpty().lowercase()
+      if (currentStatus != "pending") {
+        throw IllegalStateException("Only pending orders can be confirmed. Current status: $currentStatus.")
+      }
+      tx.update(
+        orderRef,
+        mapOf(
+          "status" to "confirmed",
+          "updatedAt" to FieldValue.serverTimestamp(),
+        ),
+      )
+    }.await()
+    writeAuditLog(actorUid, "confirm_order", FirestoreCollections.ORDERS, orderId, "Order confirmed by admin")
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    handleFirestoreError(e, OperationType.UPDATE, "${FirestoreCollections.ORDERS}/$orderId")
+    Result.failure(e)
+  }
+
   override suspend fun assignOrderToRider(order: OrderDoc, rider: RiderProfileDoc): Result<Unit> = try {
     val actorUid = requireActorUid()
     val orderRef = db.collection(FirestoreCollections.ORDERS).document(order.id)
     // Deterministic delivery ID per order protects against duplicate delivery docs
     val deliveryRef = db.collection(FirestoreCollections.DELIVERIES).document("del_${order.id}")
+    val customerRef = db.collection(FirestoreCollections.CUSTOMERS).document(order.customerId)
+    val bottleBalanceRef = db.collection(FirestoreCollections.BOTTLE_BALANCES).document(order.customerId)
+    var previousRiderId: String? = null
     db.runTransaction { tx ->
       // CRITICAL: All Firestore transaction reads MUST execute before any writes.
       val ordSnap = tx.get(orderRef)
       val delSnap = tx.get(deliveryRef)
+      val custSnap = tx.get(customerRef)
+      val balanceSnap = tx.get(bottleBalanceRef)
 
-      val currentStatus = ordSnap.getString("status").orEmpty()
+      val currentStatus = ordSnap.getString("status").orEmpty().lowercase()
+      if (currentStatus == "pending") {
+        throw IllegalStateException("Please confirm this order before assigning a rider.")
+      }
       if (currentStatus == "delivered" || currentStatus == "cancelled") {
         throw IllegalStateException("Order is already $currentStatus and cannot be reassigned.")
       }
+      previousRiderId = ordSnap.getString("riderId")?.takeIf { it.isNotBlank() }
+
       val resolvedDate = order.deliveryDate ?: ordSnap.getString("deliveryDate") ?: formatDateOnly(System.currentTimeMillis())
       val resolvedAddress = order.deliveryAddress?.takeIf { it.isNotBlank() } ?: ordSnap.getString("deliveryAddress").orEmpty()
       val resolvedArea = order.deliveryArea?.takeIf { it.isNotBlank() } ?: ordSnap.getString("deliveryArea").orEmpty()
@@ -518,6 +558,16 @@ class FirestoreOwnerOperationsRepository(
       val resolvedQty = if (order.bottleQuantity > 0L) order.bottleQuantity else (ordSnap.getLong("bottleQuantity") ?: 1L)
       val resolvedLat = order.deliveryLatitude ?: ordSnap.getDouble("deliveryLatitude")
       val resolvedLng = order.deliveryLongitude ?: ordSnap.getDouble("deliveryLongitude")
+
+      // Read-only payment snapshot embedded by Owner so Rider sees accurate payable amounts without reading customer docs
+      val appliedRate = (custSnap.getDouble("bottleRate") ?: 0.0).coerceAtLeast(0.0)
+      val prevOutstanding = (balanceSnap.getDouble("accountBalance") ?: 0.0).coerceAtLeast(0.0)
+      val customerPlan = custSnap.getString("paymentPlan")?.trim()?.lowercase()
+      val resolvedPaymentMethod = when (customerPlan) {
+        "daily" -> "cash"
+        "monthly" -> "monthly_bill"
+        else -> "cash"
+      }
 
       tx.update(
         orderRef,
@@ -529,7 +579,6 @@ class FirestoreOwnerOperationsRepository(
       )
 
       if (!delSnap.exists()) {
-        // Strictly sanitized snapshot: NO phone, email, bottleRate, or financial balance
         val deliveryPayload = mutableMapOf<String, Any>(
           "customerId" to order.customerId,
           "riderId" to rider.uid,
@@ -544,6 +593,11 @@ class FirestoreOwnerOperationsRepository(
           "deliveryArea" to resolvedArea,
           "deliveryLandmark" to resolvedLandmark,
           "deliveryDate" to resolvedDate,
+          "appliedBottleRate" to appliedRate,
+          "previousOutstandingBalance" to prevOutstanding,
+          "alreadyPaidAmount" to 0.0,
+          "paymentMethod" to resolvedPaymentMethod,
+          "paymentStatus" to "pending",
           "status" to "scheduled",
           "createdAt" to FieldValue.serverTimestamp(),
           "updatedAt" to FieldValue.serverTimestamp(),
@@ -567,6 +621,9 @@ class FirestoreOwnerOperationsRepository(
           updatePayload["deliveryArea"] = resolvedArea
           updatePayload["deliveryLandmark"] = resolvedLandmark
           updatePayload["deliveryDate"] = resolvedDate
+          updatePayload["appliedBottleRate"] = appliedRate
+          updatePayload["previousOutstandingBalance"] = prevOutstanding
+          updatePayload["paymentMethod"] = resolvedPaymentMethod
           if (com.example.models.DeliveryCoordinates.isValid(resolvedLat, resolvedLng)) {
             updatePayload["deliveryLatitude"] = resolvedLat!!
             updatePayload["deliveryLongitude"] = resolvedLng!!
@@ -575,7 +632,14 @@ class FirestoreOwnerOperationsRepository(
         tx.update(deliveryRef, updatePayload)
       }
     }.await()
-    writeAuditLog(actorUid, "assign_order", FirestoreCollections.ORDERS, order.id, "Assigned order ${order.id} to ${rider.fullName}")
+    val isReassign = !previousRiderId.isNullOrBlank()
+    val actionName = if (isReassign) "reassign_order" else "assign_order"
+    val logMsg = if (isReassign) {
+      "Reassigned order ${order.id} from $previousRiderId to ${rider.fullName} (${rider.uid})"
+    } else {
+      "Assigned order ${order.id} to ${rider.fullName} (${rider.uid})"
+    }
+    writeAuditLog(actorUid, actionName, FirestoreCollections.ORDERS, order.id, logMsg)
     Result.success(Unit)
   } catch (e: CancellationException) {
     throw e

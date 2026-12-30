@@ -141,6 +141,29 @@ fun CustomerProfileCompletionScreen(
     }
   }
 
+  fun advanceStep() {
+    focusManager.clearFocus()
+    when (currentStep) {
+      0 -> {
+        fullNameErr = Validators.validateFullName(fullName)
+        phoneErr = Validators.validateMobileNumber(phone)
+        if (fullNameErr == null && phoneErr == null) {
+          currentStep = 1
+        }
+      }
+      1 -> {
+        streetErr = Validators.validateStreetHouseNumber(streetHouse)
+        addressErr = Validators.validateDeliveryAddress(addressLine)
+          ?: Validators.validateCombinedAddressLength(streetHouse, addressLine, landmark)
+        areaErr = Validators.validateArea(area)
+        landmarkErr = Validators.validateLandmark(landmark)
+        if (streetErr == null && addressErr == null && areaErr == null && landmarkErr == null) {
+          currentStep = 2
+        }
+      }
+    }
+  }
+
   AquaAppBackground(
     variant = AquaBackdropVariant.LIGHT,
     modifier = modifier,
@@ -330,11 +353,9 @@ fun CustomerProfileCompletionScreen(
         if (currentStep < 2) {
           AquaPrimaryButton(
             text = "Continue",
-            onClick = {
-              focusManager.clearFocus()
-              currentStep++
-            },
+            onClick = ::advanceStep,
             modifier = Modifier.weight(1f),
+            testTag = "complete_profile_continue_button",
           )
         } else {
           AquaPrimaryButton(

@@ -64,6 +64,7 @@ data class RiderActionState(
   val dutyStartTimeMillis: Long? = null,
   val dutyEndTimeMillis: Long? = null,
   val sessionLoadedBottles: Long = 0L,
+  val completedDeliverySummary: com.example.components.DeliveryCompletionSummary? = null,
 )
 
 class RiderViewModel(
@@ -511,11 +512,20 @@ class RiderViewModel(
           exchange.previousEmptiesRecovered > 0L -> " Previous empties recovered: ${exchange.previousEmptiesRecovered}."
           else -> ""
         }
+        val completionSummary = com.example.components.DeliveryCompletionSummary(
+          deliveryShortCode = item.shortCode,
+          customerLabel = item.customerLabel,
+          bottlesDelivered = actualFullDelivered,
+          emptiesCollected = emptiesCollected,
+          completedAtLabel = com.example.models.formatTimeMillis(System.currentTimeMillis()),
+          isPartial = isPartialFinal,
+        )
         _actionState.update {
           it.copy(
             isUpdatingDelivery = false,
             bannerMessage = "Saved as $statusLabel ($actualFullDelivered full, $emptiesCollected empty).$extraNote",
             isError = false,
+            completedDeliverySummary = completionSummary,
           )
         }
       }.onFailure { error ->
@@ -679,17 +689,25 @@ class RiderViewModel(
     paymentDate: String,
     note: String,
     referenceId: String = generatePaymentReference("cash", item.deliveryId),
+    paymentMethod: String = "cash",
+    transactionRef: String? = null,
   ) {
     val repo = riderCashRepo ?: return
     if (_actionState.value.isRecordingCash) return
     if (cashReceived && (amountReceived <= 0.0 || amountReceived > 1_000_000.0)) {
-      _actionState.update { it.copy(bannerMessage = "Enter a valid cash amount received in PKR.", isError = true) }
+      _actionState.update { it.copy(bannerMessage = "Enter a valid amount received in PKR.", isError = true) }
       return
     }
     if (!submittedTxRefs.add(referenceId)) {
-      _actionState.update { it.copy(bannerMessage = "Duplicate cash collection ignored.", isError = false) }
+      _actionState.update { it.copy(bannerMessage = "Duplicate payment collection ignored.", isError = false) }
       return
     }
+    val safeMethod = when (paymentMethod.trim().lowercase()) {
+      "easypaisa" -> "easypaisa"
+      "jazzcash" -> "jazzcash"
+      else -> "cash"
+    }
+    val isDigital = safeMethod != "cash"
     _actionState.update { it.copy(isRecordingCash = true, bannerMessage = null, isError = false) }
     viewModelScope.launch {
       val result = repo.submitCashCollection(
@@ -702,11 +720,14 @@ class RiderViewModel(
         amountReceived = if (cashReceived) amountReceived else 0.0,
         paymentDate = paymentDate,
         note = note.ifBlank { null },
+        paymentMethod = safeMethod,
+        transactionRef = transactionRef?.takeIf { it.isNotBlank() },
       )
       result.onSuccess { res ->
         val msg = when {
-          res.duplicateSkipped -> "Cash collection already recorded."
-          !cashReceived -> "Recorded: no cash received for ${collectionType.label}."
+          res.duplicateSkipped -> "Payment collection already recorded."
+          !cashReceived -> "Recorded: no payment received for ${collectionType.label}."
+          isDigital -> "Submitted ${safeMethod.replaceFirstChar { it.uppercase() }} payment for Admin verification."
           else -> "Recorded ${collectionType.label} cash collection."
         }
         _actionState.update { it.copy(isRecordingCash = false, bannerMessage = msg, isError = false) }
@@ -715,7 +736,7 @@ class RiderViewModel(
         _actionState.update {
           it.copy(
             isRecordingCash = false,
-            bannerMessage = friendlyMessage(err, "Unable to record cash collection."),
+            bannerMessage = friendlyMessage(err, "Unable to record payment collection."),
             isError = true,
           )
         }
@@ -725,6 +746,10 @@ class RiderViewModel(
 
   fun clearBanner() {
     _actionState.update { it.copy(bannerMessage = null, isError = false) }
+  }
+
+  fun consumeCompletedDeliverySummary() {
+    _actionState.update { it.copy(completedDeliverySummary = null) }
   }
 
   override fun onCleared() {

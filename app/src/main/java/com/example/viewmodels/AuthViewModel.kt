@@ -19,6 +19,7 @@ import com.example.repositories.FirestoreAdminManagementRepository
 import com.example.repositories.FirestoreCustomerProfileRepository
 import com.example.repositories.GoogleSignInOutcome
 import com.example.repositories.UserRepository
+import com.example.utils.PhoneNormalizer
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -328,12 +329,16 @@ class AuthViewModel(
               runCatching { svc.syncCurrentFcmToken(userDoc.uid, userDoc.role) }
             }
           }
+          val isProfileIncomplete = customerDoc == null ||
+            !PhoneNormalizer.isValidPhone(customerDoc.phone) ||
+            customerDoc.address.isNullOrBlank() ||
+            customerDoc.address.trim().length < 5
           _uiState.update {
             it.copy(
               sessionState = AuthSessionState.SignedIn(
                 user = user,
                 profile = userDoc,
-                needsCustomerProfileCompletion = customerDoc == null,
+                needsCustomerProfileCompletion = isProfileIncomplete,
               ),
               isAuthenticating = false,
               errorMessage = null,
@@ -341,9 +346,10 @@ class AuthViewModel(
             )
           }
         }.onFailure { error ->
+          val isTransient = isTransientFirestoreError(error) && authRepository.currentUser != null
           _uiState.update {
             it.copy(
-              sessionState = AuthSessionState.SignedOut,
+              sessionState = if (isTransient) AuthSessionState.Loading else AuthSessionState.SignedOut,
               isAuthenticating = false,
               errorMessage = formatFirestoreAuthError(error),
             )
@@ -369,9 +375,10 @@ class AuthViewModel(
         }
       }
     }.onFailure { error ->
+      val isTransient = isTransientFirestoreError(error) && authRepository.currentUser != null
       _uiState.update {
         it.copy(
-          sessionState = AuthSessionState.SignedOut,
+          sessionState = if (isTransient) AuthSessionState.Loading else AuthSessionState.SignedOut,
           isAuthenticating = false,
           errorMessage = formatFirestoreAuthError(error),
         )
@@ -433,6 +440,25 @@ class AuthViewModel(
 
   fun clearMessages() {
     _uiState.update { it.copy(errorMessage = null, infoMessage = null) }
+  }
+
+  private fun isTransientFirestoreError(error: Throwable): Boolean {
+    val fsErr = generateSequence(error) { it.cause }
+      .filterIsInstance<FirebaseFirestoreException>()
+      .firstOrNull()
+    return when (fsErr?.code) {
+      FirebaseFirestoreException.Code.PERMISSION_DENIED,
+      FirebaseFirestoreException.Code.UNAUTHENTICATED,
+      -> false
+      FirebaseFirestoreException.Code.UNAVAILABLE,
+      FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
+      FirebaseFirestoreException.Code.ABORTED,
+      FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED,
+      FirebaseFirestoreException.Code.INTERNAL,
+      FirebaseFirestoreException.Code.UNKNOWN,
+      -> true
+      else -> error is java.io.IOException || fsErr == null
+    }
   }
 
   private fun formatFirestoreAuthError(error: Throwable): String {

@@ -87,7 +87,6 @@ fun UrgentWaterRequestScreen(
   BackHandler { onBack() }
 
   var quantityText by rememberSaveable { mutableStateOf("2") }
-  var selectedSlot by rememberSaveable { mutableStateOf(DeliveryTimeSlot.MORNING) }
   var selectedAddressId by rememberSaveable { mutableStateOf<String?>(savedAddresses.firstOrNull()?.id) }
   var reasonText by rememberSaveable { mutableStateOf("") }
   var qtyErr by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -103,12 +102,12 @@ fun UrgentWaterRequestScreen(
   fun submit() {
     focusManager.clearFocus()
     qtyErr = Validators.validateUrgentQuantity(quantityText)
-    val preview = UrgentRequestReasonCodec.format(selectedSlot.label, resolvedAddressText, reasonText)
+    val preview = UrgentRequestReasonCodec.format("", resolvedAddressText, reasonText)
     reasonErr = Validators.validateCombinedNoteLength(preview.length)
     if (qtyErr == null && reasonErr == null) {
       onSubmitUrgent(
         quantityText.trim().toInt(),
-        selectedSlot.label,
+        "",
         resolvedAddressText,
         reasonText.trim(),
       )
@@ -172,18 +171,6 @@ fun UrgentWaterRequestScreen(
             keyboardType = KeyboardType.Number,
             testTag = "urgent_qty_input",
           )
-
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-              text = localizedString(R.string.urgent_time_label),
-              style = MaterialTheme.typography.titleSmall,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            DeliveryTimeSlotSelector(
-              selectedSlot = selectedSlot,
-              onSelectSlot = { selectedSlot = it },
-            )
-          }
 
           if (savedAddresses.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

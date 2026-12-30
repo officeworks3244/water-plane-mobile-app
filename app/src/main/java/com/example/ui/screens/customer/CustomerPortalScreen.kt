@@ -31,6 +31,7 @@ import com.example.components.AquaBackdropVariant
 import com.example.components.CustomBottomNavigation
 import com.example.components.CustomTopBar
 import com.example.components.NotificationPermissionRequestEffect
+import com.example.components.OrderSuccessModal
 import com.example.firebase.NotificationRouter
 import com.example.firebase.PendingNotificationNav
 import com.example.localization.LocalAppLanguage
@@ -125,8 +126,10 @@ fun CustomerPortalScreen(
 
   val ordersState by ordersViewModel.ordersState.collectAsStateWithLifecycle()
   val ordersAction by ordersViewModel.actionState.collectAsStateWithLifecycle()
+  val plantSettings by ordersViewModel.plantSettingsState.collectAsStateWithLifecycle()
   val activeOrder = (ordersState as? UiState.Success)?.data?.firstOrNull { item ->
     item.displayStatus == OrderDisplayStatus.PENDING ||
+      item.displayStatus == OrderDisplayStatus.CONFIRMED ||
       item.displayStatus == OrderDisplayStatus.ASSIGNED ||
       item.displayStatus == OrderDisplayStatus.OUT_FOR_DELIVERY
   }
@@ -174,6 +177,7 @@ fun CustomerPortalScreen(
     val mappedStatus = when {
       activeOrder?.displayStatus == OrderDisplayStatus.OUT_FOR_DELIVERY -> DeliveryStatus.OUT_FOR_DELIVERY
       activeOrder?.displayStatus == OrderDisplayStatus.ASSIGNED -> DeliveryStatus.SCHEDULED
+      activeOrder?.displayStatus == OrderDisplayStatus.CONFIRMED -> DeliveryStatus.SCHEDULED
       activeOrder?.displayStatus == OrderDisplayStatus.PENDING -> DeliveryStatus.PENDING
       todayDeliveryDoc != null -> mapDeliveryWireStatus(todayDeliveryDoc.status)
       else -> DeliveryStatus.PENDING
@@ -382,6 +386,9 @@ fun CustomerPortalScreen(
               onDismissStatus = dashboardViewModel::dismissStatusMessage,
               onNavigateTab = dashboardViewModel::selectTab,
               onOpenComplaint = dashboardViewModel::openComplaintDialog,
+              activeOrder = activeOrder,
+              onOpenOrderDetails = onOpenOrderDetails,
+              onOpenUrgentRequest = onOpenUrgentRequest,
             )
             CustomerTab.ORDERS -> CustomerOrdersHubScreen(
               isAuthenticated = true,
@@ -403,6 +410,8 @@ fun CustomerPortalScreen(
                   deliveryAddress = address,
                   customerNote = note,
                   customerDisplayName = liveCustomerDoc?.fullName ?: authenticatedUser.fullName,
+                  customerPhone = liveCustomerDoc?.phone,
+                  requirePhoneCheck = true,
                   area = matchedAddress?.area?.takeIf { it.isNotBlank() } ?: liveCustomerDoc?.area.orEmpty(),
                   landmark = matchedAddress?.landmark.orEmpty(),
                   deliveryLatitude = matchedAddress?.latitude,
@@ -414,6 +423,8 @@ fun CustomerPortalScreen(
               onOpenUrgentRequest = onOpenUrgentRequest,
               onOpenPreferences = onOrderPreferences,
               onManageAddresses = onManageAddresses,
+              plantSettings = plantSettings,
+              onCompleteProfile = onCompleteProfile,
             )
             CustomerTab.PAYMENTS -> CustomerPaymentsHubScreen(
               customerId = authenticatedUser.uid,
@@ -430,6 +441,7 @@ fun CustomerPortalScreen(
               isBannerError = payAction.isError,
               onDismissBanner = paymentsViewModel::clearBanner,
               onSubmitDigitalPayment = paymentsViewModel::submitDigitalPayment,
+              deliveries = deliveries,
             )
             CustomerTab.HISTORY -> CustomerHistoryScreen(
               snapshot = snapshot,
@@ -475,6 +487,18 @@ fun CustomerPortalScreen(
       onSubmit = {
         dashboardViewModel.submitComplaint(activeCategory, complaintSuccessMsg)
       },
+    )
+  }
+
+  ordersAction.lastCreatedOrder?.let { createdOrder ->
+    val liveMatch = (ordersState as? UiState.Success)?.data?.firstOrNull { it.orderId == createdOrder.orderId } ?: createdOrder
+    OrderSuccessModal(
+      order = liveMatch,
+      onViewOrderDetails = {
+        ordersViewModel.consumeLastCreatedOrder()
+        onOpenOrderDetails(liveMatch)
+      },
+      onDismiss = ordersViewModel::consumeLastCreatedOrder,
     )
   }
 }

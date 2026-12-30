@@ -36,6 +36,8 @@ interface RiderCashRepository {
     amountReceived: Double,
     paymentDate: String,
     note: String?,
+    paymentMethod: String = "cash",
+    transactionRef: String? = null,
   ): Result<CashCollectionWriteResult>
 }
 
@@ -82,13 +84,20 @@ class FirestoreRiderCashRepository(
     amountReceived: Double,
     paymentDate: String,
     note: String?,
+    paymentMethod: String,
+    transactionRef: String?,
   ): Result<CashCollectionWriteResult> = try {
     val uid = requireRiderUid()
     val cleanRef = referenceId.trim()
     require(cleanRef.isNotEmpty() && customerId.isNotBlank()) { "Valid reference and customer are required." }
     require(amountReceived >= 0.0 && amountReceived <= 1_000_000.0) { "Amount must be between PKR 0 and PKR 1,000,000." }
     if (cashReceivedFlag) {
-      require(amountReceived > 0.0) { "Enter the cash amount received or turn off Cash Received." }
+      require(amountReceived > 0.0) { "Enter the amount received or turn off Payment Received." }
+    }
+    val safeMethod = when (paymentMethod.trim().lowercase()) {
+      "easypaisa" -> "easypaisa"
+      "jazzcash" -> "jazzcash"
+      else -> "cash"
     }
 
     val docRef = db.collection(FirestoreCollections.CASH_COLLECTIONS).document(cleanRef)
@@ -103,6 +112,8 @@ class FirestoreRiderCashRepository(
         "customerDisplayName" to customerDisplayName.trim().take(100),
         "deliveryId" to deliveryId?.trim()?.ifBlank { null },
         "collectionType" to collectionType.wireValue,
+        "paymentMethod" to safeMethod,
+        "transactionRef" to transactionRef?.trim()?.take(120)?.ifBlank { null },
         "cashReceivedFlag" to cashReceivedFlag,
         "amountReceived" to if (cashReceivedFlag) amountReceived else 0.0,
         "paymentDate" to paymentDate.trim().take(20),

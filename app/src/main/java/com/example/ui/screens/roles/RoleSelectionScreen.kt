@@ -28,14 +28,19 @@ import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -72,7 +77,30 @@ fun RoleSelectionScreen(
   val strings = LocalAppStrings.current
 
   var revealed by remember { mutableStateOf(false) }
+  var logoTapCount by remember { mutableIntStateOf(0) }
+  var lastLogoTapMillis by remember { mutableLongStateOf(0L) }
   LaunchedEffect(Unit) { revealed = true }
+
+  val handleBrandLogoTap: () -> Unit = {
+    val now = System.currentTimeMillis()
+    val nextCount = if (now - lastLogoTapMillis > 3000L) 1 else logoTapCount + 1
+    lastLogoTapMillis = now
+    if (nextCount >= 7) {
+      logoTapCount = 0
+      lastLogoTapMillis = 0L
+      onRoleSelected(UserRole.OWNER)
+    } else {
+      logoTapCount = nextCount
+    }
+  }
+
+  val logoClickModifier = Modifier
+    .clickable(
+      interactionSource = remember { MutableInteractionSource() },
+      indication = null,
+      onClick = handleBrandLogoTap,
+    )
+    .testTag("brand_logo_secret_admin_trigger")
 
   AquaAppBackground(
     variant = AquaBackdropVariant.LIGHT,
@@ -106,14 +134,14 @@ fun RoleSelectionScreen(
               testTag = "role_back_button",
             )
           } else {
-            AquaBrandHeaderPill()
+            AquaBrandHeaderPill(modifier = logoClickModifier)
           }
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             if (onBack != null && !isCompact) {
-              AquaBrandHeaderPill()
+              AquaBrandHeaderPill(modifier = logoClickModifier)
             }
             AquaLanguageSelector(compact = isCompact)
           }
@@ -169,27 +197,27 @@ fun RoleSelectionScreen(
             onRetry = viewModel::loadRoles,
           )
           is UiState.Success -> {
+            val publicRoles = state.data.filter { it.role != UserRole.OWNER }
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-              state.data.forEachIndexed { index, item ->
-                val (icon, accent, container, tag) = when (item.role) {
+              publicRoles.forEachIndexed { index, item ->
+                val (icon, accent, container, tag, displayTitle, displayDescription) = when (item.role) {
                   UserRole.CUSTOMER -> RoleVisual(
                     icon = Icons.Outlined.HomeWork,
                     accent = extended.customerAccent,
                     container = extended.customerContainer,
                     testTag = "role_card_customer",
+                    title = "Customer",
+                    description = "Place water bottle orders easily and track 1-hour delivery.",
                   )
                   UserRole.RIDER -> RoleVisual(
                     icon = Icons.Outlined.DeliveryDining,
                     accent = extended.riderAccent,
                     container = extended.riderContainer,
                     testTag = "role_card_rider",
+                    title = "Rider",
+                    description = "View today's deliveries, start duty, and record bottle returns.",
                   )
-                  UserRole.OWNER -> RoleVisual(
-                    icon = Icons.Outlined.AdminPanelSettings,
-                    accent = extended.ownerAccent,
-                    container = extended.ownerContainer,
-                    testTag = "role_card_owner",
-                  )
+                  UserRole.OWNER -> return@forEachIndexed
                 }
 
                 AnimatedVisibility(
@@ -198,14 +226,16 @@ fun RoleSelectionScreen(
                     slideInVertically(tween(240, delayMillis = index * 55)) { it / 8 },
                 ) {
                   AquaRoleCard(
-                    title = localizedString(item.role.titleRes),
+                    title = displayTitle,
                     badge = localizedString(item.role.badgeRes),
-                    description = localizedString(item.role.descriptionRes),
+                    description = displayDescription,
                     capabilities = strings.roleCapabilities(item.role),
                     icon = icon,
                     accentColor = accent,
                     accentContainer = container,
                     onClick = {
+                      logoTapCount = 0
+                      lastLogoTapMillis = 0L
                       viewModel.onRoleHighlighted(item.role)
                       onRoleSelected(item.role)
                     },
@@ -228,6 +258,8 @@ private data class RoleVisual(
   val accent: androidx.compose.ui.graphics.Color,
   val container: androidx.compose.ui.graphics.Color,
   val testTag: String,
+  val title: String,
+  val description: String,
 )
 
 @Preview(showBackground = true)

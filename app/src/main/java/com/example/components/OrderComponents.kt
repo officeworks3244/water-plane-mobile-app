@@ -49,8 +49,8 @@ import com.example.R
 import com.example.localization.LocalAppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.bidiLtr
-import com.example.localization.displayTimeSlot
 import com.example.localization.localizedString
+import com.example.localization.orderStatusLabel
 import com.example.models.DeliveryAddress
 import com.example.models.OrderDisplayStatus
 import com.example.models.OrderListItem
@@ -63,8 +63,10 @@ fun OrderStatusBadge(
   modifier: Modifier = Modifier,
 ) {
   val extended = AquaFlowThemeTokens.extended
+  val strings = LocalAppStrings.current
   val (bg, fg) = when (status) {
     OrderDisplayStatus.PENDING -> extended.warningContainer to extended.onWarningContainer
+    OrderDisplayStatus.CONFIRMED -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
     OrderDisplayStatus.ASSIGNED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
     OrderDisplayStatus.OUT_FOR_DELIVERY -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.secondary
     OrderDisplayStatus.DELIVERED -> extended.successContainer to extended.onSuccessContainer
@@ -78,7 +80,7 @@ fun OrderStatusBadge(
     color = bg,
   ) {
     Text(
-      text = status.label,
+      text = strings.orderStatusLabel(status),
       style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
       color = fg,
       maxLines = 1,
@@ -188,10 +190,14 @@ fun OrderSummaryCard(
           text = "${strings.orderCardReqPrefix} ${bidiLtr(item.requestedQuantity.toString(), language)}" +
             (item.actualDeliveredQuantity?.let { " · ${strings.orderCardDelPrefix} ${bidiLtr(it.toString(), language)}" } ?: ""),
         )
-        OrderMetaChip(
-          icon = Icons.Outlined.Schedule,
-          text = strings.displayTimeSlot(item.timeSlot, language),
-        )
+        val dateText = item.deliveryCompletionDateLabel?.takeIf { it.isNotBlank() }
+          ?: item.requestedDateLabel.takeIf { it.isNotBlank() }
+        if (!dateText.isNullOrBlank()) {
+          OrderMetaChip(
+            icon = Icons.Outlined.Schedule,
+            text = bidiLtr(dateText, language),
+          )
+        }
       }
       Spacer(modifier = Modifier.height(8.dp))
       Row(
@@ -292,7 +298,7 @@ fun UrgentRequestCard(
       }
       Spacer(modifier = Modifier.height(10.dp))
       Text(
-        text = "${bidiLtr("${item.bottleQuantity} × 19L", language)} · ${strings.displayTimeSlot(item.preferredTime, language)}",
+        text = bidiLtr("${item.bottleQuantity} × 19L", language),
         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
         color = MaterialTheme.colorScheme.onSurface,
       )

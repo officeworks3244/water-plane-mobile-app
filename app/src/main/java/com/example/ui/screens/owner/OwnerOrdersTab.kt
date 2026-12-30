@@ -41,6 +41,13 @@ import com.example.models.RiderProfileDoc
 import com.example.models.formatDateOnly
 import com.example.ui.theme.AquaFlowThemeTokens
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import com.example.localization.LocalAppStrings
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwnerOrdersTabContent(
@@ -51,8 +58,10 @@ fun OwnerOrdersTabContent(
   horizontalPadding: Dp,
   onAssignOrder: (OrderDoc, RiderProfileDoc) -> Unit,
   onUpdateStatus: (String, String) -> Unit,
+  onConfirmOrder: (String) -> Unit = { orderId -> onUpdateStatus(orderId, "confirmed") },
 ) {
   val extended = AquaFlowThemeTokens.extended
+  val strings = LocalAppStrings.current
   val today = remember { formatDateOnly(System.currentTimeMillis()) }
   var filter by rememberSaveable { mutableStateOf("all") }
   var assignTarget by remember { mutableStateOf<OrderDoc?>(null) }
@@ -61,17 +70,32 @@ fun OwnerOrdersTabContent(
   val delByOrder = remember(deliveries) { deliveries.filter { !it.orderId.isNullOrBlank() }.associateBy { it.orderId!! } }
 
   val filtered = remember(orders, filter, today) {
-    orders.filter { o ->
-      when (filter) {
-        "today" -> o.deliveryDate == today
-        "upcoming" -> (o.deliveryDate ?: "") > today
-        "pending" -> o.status.equals("pending", true)
-        "assigned" -> o.status.equals("assigned", true) || o.status.equals("out_for_delivery", true)
-        "delivered" -> o.status.equals("delivered", true)
-        "failed" -> o.status.equals("cancelled", true) || o.status.equals("failed", true)
-        else -> true
+    orders
+      .filter { o ->
+        when (filter) {
+          "today" -> o.deliveryDate == today
+          "upcoming" -> (o.deliveryDate ?: "") > today
+          "closed_plant" -> o.plantStatusAtOrder.equals("closed", true)
+          "pending" -> o.status.equals("pending", true)
+          "confirmed" -> o.status.equals("confirmed", true)
+          "assigned" -> o.status.equals("assigned", true) || o.status.equals("out_for_delivery", true)
+          "delivered" -> o.status.equals("delivered", true)
+          "failed" -> o.status.equals("cancelled", true) || o.status.equals("failed", true)
+          else -> true
+        }
       }
-    }
+      .sortedWith(
+        compareBy<OrderDoc> {
+          when (it.status.trim().lowercase()) {
+            "pending" -> 0
+            "confirmed" -> 1
+            "assigned" -> 2
+            "out_for_delivery" -> 3
+            "delivered" -> 4
+            else -> 5
+          }
+        }.thenByDescending { it.createdAt?.toDate()?.time ?: 0L },
+      )
   }
 
   Column(
@@ -91,12 +115,12 @@ fun OwnerOrdersTabContent(
         verticalArrangement = Arrangement.spacedBy(2.dp),
       ) {
         Text(
-          text = "Orders (${orders.size})",
+          text = "${strings.ownerTabOrders} (${orders.size})",
           style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
           color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-          text = "Assign pending orders to riders and track fulfillment status.",
+          text = strings.ownerOrdersSubtitle,
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -108,7 +132,17 @@ fun OwnerOrdersTabContent(
         .horizontalScroll(rememberScrollState()),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      listOf("all" to "All", "today" to "Today", "upcoming" to "Upcoming", "pending" to "Pending", "assigned" to "Assigned", "delivered" to "Delivered", "failed" to "Cancelled").forEach { (k, label) ->
+      listOf(
+        "all" to strings.filterAll,
+        "pending" to strings.statusPending,
+        "confirmed" to strings.statusConfirmed,
+        "assigned" to strings.statusAssigned,
+        "today" to strings.filterToday,
+        "closed_plant" to strings.filterClosedPlant,
+        "upcoming" to strings.filterUpcoming,
+        "delivered" to strings.statusDelivered,
+        "failed" to strings.statusCancelled,
+      ).forEach { (k, label) ->
         val isSel = filter == k
         FilterChip(
           selected = isSel,
@@ -126,15 +160,17 @@ fun OwnerOrdersTabContent(
             borderColor = MaterialTheme.colorScheme.outline,
             selectedBorderColor = MaterialTheme.colorScheme.primary,
           ),
-          modifier = Modifier.heightIn(min = 48.dp),
+          modifier = Modifier
+            .heightIn(min = 48.dp)
+            .testTag("owner_order_filter_$k"),
         )
       }
     }
 
     if (filtered.isEmpty()) {
       AquaEmptyView(
-        title = "No Orders Found",
-        subtitle = "No matching orders exist in Firestore for this filter.",
+        title = strings.ownerNoOrdersTitle,
+        subtitle = strings.ownerNoOrdersSub,
       )
     } else {
       LazyColumn(
@@ -146,13 +182,41 @@ fun OwnerOrdersTabContent(
       ) {
         items(filtered, key = { it.id }) { order ->
           val linkedDel = delByOrder[order.id]
-          val riderName = order.riderId?.let { riderNames[it] } ?: "Unassigned"
-          val canAssign = order.status !in listOf("delivered", "cancelled")
+          val riderName = order.riderId?.let { riderNames[it] } ?: strings.unassignedLabel
+          val normalizedStatus = order.status.trim().lowercase()
+          val isPending = normalizedStatus == "pending"
+          val canAssign = normalizedStatus in listOf("confirmed", "assigned", "out_for_delivery")
+          val canCancel = normalizedStatus !in listOf("delivered", "cancelled")
+          val hasAssignedRider = !order.riderId.isNullOrBlank()
+          val readableAddress = order.deliveryAddress.orEmpty().ifBlank { strings.addressNotSpecified }
+
+          val badgeColors = when (normalizedStatus) {
+            "pending" -> extended.warningContainer to extended.onWarningContainer
+            "confirmed" -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+            "delivered" -> extended.successContainer to extended.onSuccessContainer
+            "cancelled", "failed" -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+            else -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+          }
+          val statusLabel = when (normalizedStatus) {
+            "pending" -> strings.statusPending
+            "confirmed" -> strings.statusConfirmed
+            "assigned" -> strings.statusAssigned
+            "out_for_delivery" -> strings.statusOutForDelivery
+            "delivered" -> strings.statusDelivered
+            "partially_delivered" -> strings.statusPartiallyDelivered
+            "cancelled" -> strings.statusCancelled
+            "failed" -> strings.statusFailed
+            else -> order.status.replace("_", " ").replaceFirstChar { it.uppercase() }
+          }
+
           Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, extended.subtleBorder),
-            shadowElevation = 1.dp,
+            border = BorderStroke(
+              width = 1.dp,
+              color = if (isPending) extended.warning.copy(alpha = 0.45f) else extended.subtleBorder,
+            ),
+            shadowElevation = if (isPending) 2.dp else 1.dp,
             modifier = Modifier
               .fillMaxWidth()
               .testTag("owner_order_card_${order.id}"),
@@ -165,56 +229,130 @@ fun OwnerOrdersTabContent(
               ) {
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "${order.customerDisplayName?.ifBlank { "Customer" } ?: "Customer"} • ${order.bottleQuantity} bottle(s)",
+                    text = "${order.customerDisplayName?.ifBlank { strings.roleCustomerShort } ?: strings.roleCustomerShort} • ${strings.bottles19LCount(order.bottleQuantity)}",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                   )
+                  val metaParts = buildList {
+                    order.deliveryDate?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    order.deliveryArea?.takeIf { it.isNotBlank() }?.let { add(it) }
+                  }
                   Text(
-                    text = "${order.deliveryDate ?: "Date TBD"} • ${order.timeSlot} • ${order.deliveryArea.orEmpty()}",
+                    text = metaParts.joinToString(" • ").ifBlank { strings.oneHourDeliveryWindowLabel },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
-                Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Surface(shape = RoundedCornerShape(6.dp), color = badgeColors.first) {
                   Text(
-                    text = order.status.replace("_", " ").replaceFirstChar { it.uppercase() },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = badgeColors.second,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                   )
                 }
               }
-              Text("Rider: $riderName • Address: ${order.deliveryAddress.orEmpty().ifBlank { "Not specified" }}", style = MaterialTheme.typography.labelSmall)
+              if (order.plantStatusAtOrder.equals("closed", true)) {
+                Surface(shape = RoundedCornerShape(6.dp), color = extended.warningContainer) {
+                  Text(
+                    text = buildString {
+                      append(strings.placedWhilePlantClosed)
+                      order.nextOpenTimeLabel?.takeIf { it.isNotBlank() }?.let { append(" • ${strings.opensAtShort}: $it") }
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = extended.warning,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  )
+                }
+              }
+              Text(
+                text = "${strings.roleRiderShort}: $riderName • ${strings.deliveryAddressLabel}: $readableAddress",
+                style = MaterialTheme.typography.labelSmall,
+              )
               if (com.example.models.DeliveryCoordinates.isValid(order.deliveryLatitude, order.deliveryLongitude)) {
                 com.example.components.CoordinatesBadgeRow(
                   latitude = order.deliveryLatitude!!,
                   longitude = order.deliveryLongitude!!,
-                  label = order.customerDisplayName?.ifBlank { "Delivery Stop" } ?: "Delivery Stop",
+                  label = order.customerDisplayName?.ifBlank { strings.roleCustomerShort } ?: strings.roleCustomerShort,
+                  addressHint = readableAddress,
                 )
               }
               if (linkedDel != null) {
                 Text(
-                  text = "Delivery: ${linkedDel.status} | Delivered: ${linkedDel.bottlesDelivered} | Empties: ${linkedDel.emptiesCollected}${linkedDel.failedReason?.let { " | Reason: $it" }.orEmpty()}",
+                  text = "${strings.deliveryWord}: ${linkedDel.status} | ${strings.riderStatDelivered}: ${linkedDel.bottlesDelivered} | ${strings.riderStatEmpties}: ${linkedDel.emptiesCollected}${linkedDel.failedReason?.let { " | ${strings.reasonPrefix} $it" }.orEmpty()}",
                   style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.primary,
                 )
               }
               if (!order.notes.isNullOrBlank()) {
-                Text("Note: ${order.notes}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${strings.notePrefix} ${order.notes}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
               if (!order.previousDeliveryNote.isNullOrBlank()) {
-                Text("Previous Note: ${order.previousDeliveryNote}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${strings.riderPreviousNoteLabel}: ${order.previousDeliveryNote}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
-              if (canAssign) {
+              if (isPending) {
+                Text(
+                  text = strings.confirmBeforeAssignHint,
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                  color = extended.onWarningContainer,
+                )
+              }
+              if (isPending || canAssign || canCancel) {
                 FlowRow(
                   modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-                  verticalArrangement = Arrangement.spacedBy(2.dp),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                  TextButton(onClick = { assignTarget = order }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (order.riderId.isNullOrBlank()) "Assign Rider" else "Reassign")
+                  if (isPending) {
+                    Button(
+                      onClick = { onConfirmOrder(order.id) },
+                      enabled = !isProcessing,
+                      modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_order_button_${order.id}"),
+                    ) {
+                      if (isProcessing) {
+                        CircularProgressIndicator(
+                          modifier = Modifier.size(16.dp),
+                          strokeWidth = 2.dp,
+                          color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                      }
+                      Text(strings.confirmOrderCta, fontWeight = FontWeight.Bold)
+                    }
                   }
-                  TextButton(onClick = { onUpdateStatus(order.id, "cancelled") }, enabled = !isProcessing, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Cancel")
+                  if (canAssign) {
+                    Button(
+                      onClick = { assignTarget = order },
+                      enabled = !isProcessing,
+                      modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("assign_order_button_${order.id}"),
+                    ) {
+                      if (isProcessing) {
+                        CircularProgressIndicator(
+                          modifier = Modifier.size(16.dp),
+                          strokeWidth = 2.dp,
+                          color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                      }
+                      Text(
+                        text = if (hasAssignedRider) strings.reassignRiderCta else strings.assignRiderCta,
+                        fontWeight = FontWeight.Bold,
+                      )
+                    }
+                  }
+                  if (canCancel) {
+                    TextButton(
+                      onClick = { onUpdateStatus(order.id, "cancelled") },
+                      enabled = !isProcessing,
+                      modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("cancel_order_button_${order.id}"),
+                    ) {
+                      Text(strings.cancelCta)
+                    }
                   }
                 }
               }
@@ -226,8 +364,13 @@ fun OwnerOrdersTabContent(
   }
 
   assignTarget?.let { order ->
+    val isReassign = !order.riderId.isNullOrBlank()
     AssignRiderDialog(
-      title = "Assign Order (${order.bottleQuantity} bottles)",
+      title = if (isReassign) {
+        strings.reassignRiderDialogTitle(order.bottleQuantity)
+      } else {
+        strings.assignRiderDialogTitle(order.bottleQuantity)
+      },
       riders = riders.filter { it.accountStatus.equals("active", true) },
       currentRiderId = order.riderId,
       onDismiss = { assignTarget = null },

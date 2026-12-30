@@ -226,6 +226,58 @@ fun RiderDashboardTab(
         }
       }
 
+      // Highlighted Next Delivery card with large View Order action
+      val nextActiveDelivery = (deliveriesState as? UiState.Success)?.data
+        ?.firstOrNull { !it.status.isTerminal }
+      if (nextActiveDelivery != null) {
+        Surface(
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("rider_next_delivery_highlight_card"),
+          shape = MaterialTheme.shapes.large,
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+          border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "Next Delivery",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Text(
+                text = "${nextActiveDelivery.requestedQuantity} × 19L",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+            }
+            Text(
+              text = nextActiveDelivery.customerLabel,
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+              text = nextActiveDelivery.deliveryAddress.ifBlank { "Open order to view delivery address" },
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+            )
+            AquaPrimaryButton(
+              text = "View Order",
+              onClick = { onSelectDelivery(nextActiveDelivery) },
+              leadingIcon = Icons.Outlined.LocalShipping,
+              testTag = "rider_next_delivery_view_button",
+            )
+          }
+        }
+      }
+
       if (bannerMessage != null) {
         AquaNoticeBanner(
           kind = if (isBannerError) AuthNoticeKind.WARNING else AuthNoticeKind.INFO,

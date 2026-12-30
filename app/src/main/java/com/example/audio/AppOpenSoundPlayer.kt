@@ -6,23 +6,30 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.example.R
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Plays the pouring-water launch sound once per fresh app open.
+ * Plays the water-drop launch sound once per fresh app open for at most 5 seconds.
  * Uses USAGE_MEDIA so playback is audible on the normal media stream even when
  * the device is on Vibrate/Silent or has system touch sounds disabled.
  */
 object AppOpenSoundPlayer {
   private const val TAG = "AppOpenSoundPlayer"
   private const val PLAYBACK_VOLUME = 0.95f
+  internal const val MAX_PLAYBACK_DURATION_MS = 5_000L
 
   private val playedThisLaunch = AtomicBoolean(false)
+  private val mainHandler = Handler(Looper.getMainLooper())
 
   @Volatile
   private var activePlayer: MediaPlayer? = null
+
+  @Volatile
+  private var stopTimeoutRunnable: Runnable? = null
 
   @Volatile
   private var activeFocusRequest: AudioFocusRequest? = null
@@ -91,11 +98,34 @@ object AppOpenSoundPlayer {
         }
         start()
       }
+      scheduleStopTimeout(player)
     }.onFailure { err ->
       Log.w(TAG, "Skipping app open sound: ${err.message}")
+      cancelStopTimeout()
       playedThisLaunch.set(false)
       abandonFocus()
     }
+  }
+
+  private fun scheduleStopTimeout(mp: MediaPlayer) {
+    cancelStopTimeout()
+    val runnable = Runnable {
+      if (activePlayer === mp) {
+        runCatching {
+          if (mp.isPlaying) {
+            mp.stop()
+          }
+        }
+        releasePlayer(mp)
+      }
+    }
+    stopTimeoutRunnable = runnable
+    mainHandler.postDelayed(runnable, MAX_PLAYBACK_DURATION_MS)
+  }
+
+  private fun cancelStopTimeout() {
+    stopTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+    stopTimeoutRunnable = null
   }
 
   private fun requestTransientFocus(audioManager: AudioManager, audioAttributes: AudioAttributes) {
@@ -134,14 +164,16 @@ object AppOpenSoundPlayer {
   }
 
   private fun releasePlayer(mp: MediaPlayer) {
-    runCatching { mp.release() }
     if (activePlayer === mp) {
+      cancelStopTimeout()
       activePlayer = null
       abandonFocus()
     }
+    runCatching { mp.release() }
   }
 
   internal fun resetForTesting() {
+    cancelStopTimeout()
     playedThisLaunch.set(false)
     activePlayer?.let { runCatching { it.release() } }
     activePlayer = null

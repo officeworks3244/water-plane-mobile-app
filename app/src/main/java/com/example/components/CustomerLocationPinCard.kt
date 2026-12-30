@@ -32,6 +32,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,13 +46,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.firebase.CustomerLocationHelper
-import com.example.localization.LocalAppLanguage
 import com.example.localization.LocalAppStrings
-import com.example.localization.bidiLtr
 import com.example.models.DeliveryCoordinates
 import com.example.ui.theme.AquaFlowThemeTokens
 
@@ -67,11 +70,24 @@ fun DeliveryPinPreviewCard(
 ) {
   val context = LocalContext.current
   val strings = LocalAppStrings.current
-  val language = LocalAppLanguage.current
   val extended = AquaFlowThemeTokens.extended
   val primary = MaterialTheme.colorScheme.primary
   val primaryContainer = MaterialTheme.colorScheme.primaryContainer
-  val formatted = DeliveryCoordinates.format(latitude, longitude).orEmpty()
+  var showInAppMap by remember { mutableStateOf(false) }
+  var resolvedAddress by remember(addressLabel, latitude, longitude) {
+    mutableStateOf(addressLabel.trim().takeUnless { it.matches(Regex("^-?\\d+(\\.\\d+)?\\s*,\\s*-?\\d+(\\.\\d+)?$")) }.orEmpty())
+  }
+
+  LaunchedEffect(latitude, longitude, addressLabel) {
+    resolvedAddress = CustomerLocationHelper.resolveReadableAddress(
+      context = context,
+      latitude = latitude,
+      longitude = longitude,
+      preferredAddress = addressLabel,
+    )
+  }
+
+  val readableDisplay = resolvedAddress.ifBlank { strings.locationPinSavedLabel }
 
   Surface(
     modifier = modifier
@@ -174,7 +190,6 @@ fun DeliveryPinPreviewCard(
           val centerX = (w / 2f + offsetX * 14f).coerceIn(28f, w - 28f)
           val centerY = (h / 2f - offsetY * 14f).coerceIn(28f, h - 28f)
 
-          // Crosshair through pin
           drawLine(
             color = primary.copy(alpha = 0.3f),
             start = Offset(0f, centerY),
@@ -190,13 +205,11 @@ fun DeliveryPinPreviewCard(
             pathEffect = dashed,
           )
 
-          // Accuracy halo
           drawCircle(
             color = primary.copy(alpha = 0.18f),
             radius = 28.dp.toPx(),
             center = Offset(centerX, centerY),
           )
-          // Pin dot
           drawCircle(
             color = primary,
             radius = 9.dp.toPx(),
@@ -209,7 +222,7 @@ fun DeliveryPinPreviewCard(
           )
         }
 
-        // Corner coordinate pill inside preview
+        // Readable address pill (never raw latitude/longitude numbers)
         Surface(
           modifier = Modifier
             .align(Alignment.BottomStart)
@@ -219,12 +232,11 @@ fun DeliveryPinPreviewCard(
           border = BorderStroke(1.dp, extended.subtleBorder),
         ) {
           Text(
-            text = bidiLtr(formatted, language),
-            style = MaterialTheme.typography.labelSmall.copy(
-              fontFamily = FontFamily.Monospace,
-              fontWeight = FontWeight.Medium,
-            ),
+            text = readableDisplay,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
           )
         }
@@ -292,7 +304,7 @@ fun DeliveryPinPreviewCard(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         TextButton(
-          onClick = { CustomerLocationHelper.openInMaps(context, latitude, longitude, addressLabel) },
+          onClick = { showInAppMap = true },
           modifier = Modifier
             .heightIn(min = 48.dp)
             .testTag("location_open_in_maps_button"),
@@ -305,7 +317,7 @@ fun DeliveryPinPreviewCard(
           )
           Spacer(modifier = Modifier.width(6.dp))
           Text(
-            text = strings.locationOpenInMaps,
+            text = strings.locationViewOnInAppMap,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = primary,
           )
@@ -332,11 +344,27 @@ fun DeliveryPinPreviewCard(
       }
     }
   }
+
+  if (showInAppMap) {
+    InAppMapDialog(
+      title = strings.locationPinPreviewTitle,
+      markers = listOf(
+        MapPinMarker(
+          id = "preview_pin",
+          latitude = latitude,
+          longitude = longitude,
+          title = strings.locationPinPreviewTitle,
+          subtitle = readableDisplay,
+        ),
+      ),
+      onDismiss = { showInAppMap = false },
+    )
+  }
 }
 
 /**
- * Compact coordinate readout with optional Open in Maps action for Customer saved cards,
- * Owner Customer Detail Modal, Owner Orders/Deliveries tabs, and Rider Delivery Details.
+ * Compact readable-address location row with an in-app OpenStreetMap viewer button.
+ * NEVER prints raw latitude or longitude numbers in Customer, Rider, or Admin screens.
  */
 @Composable
 fun CoordinatesBadgeRow(
@@ -344,12 +372,35 @@ fun CoordinatesBadgeRow(
   longitude: Double,
   label: String,
   modifier: Modifier = Modifier,
+  addressHint: String = "",
 ) {
   if (!DeliveryCoordinates.isValid(latitude, longitude)) return
   val context = LocalContext.current
   val strings = LocalAppStrings.current
-  val language = LocalAppLanguage.current
-  val formatted = DeliveryCoordinates.format(latitude, longitude) ?: return
+  var showInAppMap by remember { mutableStateOf(false) }
+
+  val initialText = remember(addressHint, label) {
+    val candidate = addressHint.ifBlank { label }.trim()
+    if (candidate.matches(Regex("^-?\\d+(\\.\\d+)?\\s*,\\s*-?\\d+(\\.\\d+)?$"))) "" else candidate
+  }
+  var resolvedAddress by remember(latitude, longitude, addressHint, label) {
+    mutableStateOf(initialText)
+  }
+
+  LaunchedEffect(latitude, longitude, addressHint, label) {
+    val preferred = addressHint.trim().ifBlank { label.trim() }
+    val resolved = CustomerLocationHelper.resolveReadableAddress(
+      context = context,
+      latitude = latitude,
+      longitude = longitude,
+      preferredAddress = preferred,
+    )
+    if (resolved.isNotBlank()) {
+      resolvedAddress = resolved
+    }
+  }
+
+  val displayAddress = resolvedAddress.ifBlank { strings.locationPinSavedLabel }
 
   Surface(
     modifier = modifier.fillMaxWidth(),
@@ -376,26 +427,48 @@ fun CoordinatesBadgeRow(
           modifier = Modifier.size(16.dp),
         )
         Text(
-          text = bidiLtr(formatted, language),
-          style = MaterialTheme.typography.labelSmall.copy(
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium,
-          ),
+          text = displayAddress,
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
           color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
         )
       }
       TextButton(
-        onClick = { CustomerLocationHelper.openInMaps(context, latitude, longitude, label) },
+        onClick = { showInAppMap = true },
         modifier = Modifier
           .heightIn(min = 48.dp)
           .testTag("coordinates_open_maps_button"),
       ) {
+        Icon(
+          imageVector = Icons.Outlined.Map,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
-          text = strings.locationOpenInMaps,
+          text = strings.locationViewOnInAppMap,
           style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
           color = MaterialTheme.colorScheme.primary,
         )
       }
     }
+  }
+
+  if (showInAppMap) {
+    InAppMapDialog(
+      title = label.ifBlank { strings.deliveryAddressLabel },
+      markers = listOf(
+        MapPinMarker(
+          id = "pin_${label.hashCode()}",
+          latitude = latitude,
+          longitude = longitude,
+          title = label.ifBlank { strings.deliveryAddressLabel },
+          subtitle = displayAddress,
+        ),
+      ),
+      onDismiss = { showInAppMap = false },
+    )
   }
 }

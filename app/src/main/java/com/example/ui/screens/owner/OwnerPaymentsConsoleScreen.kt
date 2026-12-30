@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.AlertDialog
@@ -123,6 +124,7 @@ import com.example.models.OwnerCalculations
 import com.example.models.PaymentCalculator
 import com.example.models.PaymentDoc
 import com.example.models.PaymentSubmissionDoc
+import com.example.models.PlantSettingsDoc
 import com.example.models.RiderCashHandoverDoc
 import com.example.models.RiderDutyRecordDoc
 import com.example.models.RiderLocationDoc
@@ -165,6 +167,7 @@ fun OwnerPaymentsConsoleScreen(
   val billingRuns by viewModel.billingRuns.collectAsStateWithLifecycle()
   val handovers by viewModel.handovers.collectAsStateWithLifecycle()
   val currentAdminProfile by viewModel.currentAdminProfile.collectAsStateWithLifecycle()
+  val plantSettings by viewModel.plantSettings.collectAsStateWithLifecycle()
   val payLoadState by viewModel.dataLoadState.collectAsStateWithLifecycle()
   val isPrimaryOwner = userDoc.role.equals("owner", ignoreCase = true)
 
@@ -263,6 +266,7 @@ fun OwnerPaymentsConsoleScreen(
     onDismissRiderHandoff = { operationsViewModel?.clearCreatedRiderHandoff() },
     onAssignOrder = { ord, rider -> operationsViewModel?.assignOrderToRider(ord, rider) },
     onUpdateOrderStatus = { id, st -> operationsViewModel?.updateOrderStatus(id, st) },
+    onConfirmOrder = { id -> operationsViewModel?.confirmOrder(id) },
     onSavePlantStock = { date, filled, empty, damaged -> operationsViewModel?.recordPlantStock(date, filled, empty, damaged) },
     onResolveComplaint = { id, st, note -> operationsViewModel?.resolveComplaint(id, st, note) },
     onAssignUrgent = { req, rider -> operationsViewModel?.assignUrgentRequest(req, rider) },
@@ -270,6 +274,8 @@ fun OwnerPaymentsConsoleScreen(
     unreadNotificationCount = unreadNotificationCount,
     highlightedItemId = highlightedItemId,
     onOpenNotifications = viewModel::openNotifications,
+    plantSettings = plantSettings,
+    onSavePlantSettings = viewModel::savePlantSettings,
     onSignOut = onSignOut,
     modifier = modifier,
   )
@@ -336,6 +342,7 @@ fun OwnerPaymentsConsoleContent(
   onDismissRiderHandoff: () -> Unit = {},
   onAssignOrder: (OrderDoc, RiderProfileDoc) -> Unit = { _, _ -> },
   onUpdateOrderStatus: (String, String) -> Unit = { _, _ -> },
+  onConfirmOrder: (String) -> Unit = { orderId -> onUpdateOrderStatus(orderId, "confirmed") },
   onSavePlantStock: (String, Long, Long, Long) -> Unit = { _, _, _, _ -> },
   onResolveComplaint: (String, String, String) -> Unit = { _, _, _ -> },
   onAssignUrgent: (UrgentRequestDoc, RiderProfileDoc) -> Unit = { _, _ -> },
@@ -343,6 +350,8 @@ fun OwnerPaymentsConsoleContent(
   unreadNotificationCount: Int = 0,
   highlightedItemId: String? = null,
   onOpenNotifications: () -> Unit = {},
+  plantSettings: PlantSettingsDoc? = null,
+  onSavePlantSettings: (Boolean, String, String) -> Unit = { _, _, _ -> },
   onSignOut: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -352,6 +361,17 @@ fun OwnerPaymentsConsoleContent(
   val effectiveTab = if (selectedTab in visibleTabs) selectedTab else OwnerConsoleTab.DASHBOARD
   val pendingCount = remember(submissions) {
     submissions.count { it.status.equals("pending_verification", ignoreCase = true) }
+  }
+  val pendingOrdersCount = remember(orders) {
+    orders.count { it.status.equals("pending", ignoreCase = true) }
+  }
+  val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+  LaunchedEffect(actionState.bannerMessage, actionState.isError) {
+    val msg = actionState.bannerMessage ?: return@LaunchedEffect
+    snackbarHostState.showSnackbar(
+      message = msg,
+      duration = androidx.compose.material3.SnackbarDuration.Short,
+    )
   }
 
   var verifyTarget by remember { mutableStateOf<PaymentSubmissionDoc?>(null) }
@@ -383,6 +403,12 @@ fun OwnerPaymentsConsoleContent(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
+        snackbarHost = {
+          androidx.compose.material3.SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.testTag("owner_snackbar_host"),
+          )
+        },
         topBar = {
           // Opaque crisp top header & navigation strip so text never overlaps artwork splashes
           Surface(
@@ -476,10 +502,10 @@ fun OwnerPaymentsConsoleContent(
                           )
                         },
                         label = {
-                          val label = if (tab == OwnerConsoleTab.APPROVALS && pendingCount > 0) {
-                            "$tabTitle ($pendingCount)"
-                          } else {
-                            tabTitle
+                          val label = when {
+                            tab == OwnerConsoleTab.APPROVALS && pendingCount > 0 -> "$tabTitle ($pendingCount)"
+                            tab == OwnerConsoleTab.ORDERS && pendingOrdersCount > 0 -> "$tabTitle ($pendingOrdersCount)"
+                            else -> tabTitle
                           }
                           Text(label, fontWeight = FontWeight.SemiBold)
                         },
@@ -629,6 +655,9 @@ fun OwnerPaymentsConsoleContent(
                 riders = riders,
                 horizontalPadding = horizontalPadding,
                 onNavigateTab = onSelectTab,
+                orders = orders,
+                isProcessing = actionState.isProcessing,
+                onConfirmOrder = onConfirmOrder,
               )
             }
             OwnerConsoleTab.CUSTOMERS -> OwnerCustomersTabContent(
@@ -666,6 +695,7 @@ fun OwnerPaymentsConsoleContent(
               horizontalPadding = horizontalPadding,
               onAssignOrder = onAssignOrder,
               onUpdateStatus = onUpdateOrderStatus,
+              onConfirmOrder = onConfirmOrder,
             )
             OwnerConsoleTab.DELIVERIES -> OwnerDeliveriesTabContent(
               deliveries = deliveries,
@@ -736,6 +766,12 @@ fun OwnerPaymentsConsoleContent(
               riders = riders,
               locations = riderLocations,
               horizontalPadding = horizontalPadding,
+            )
+            OwnerConsoleTab.SETTINGS -> OwnerPlantSettingsTabContent(
+              plantSettings = plantSettings,
+              isProcessing = actionState.isProcessing,
+              horizontalPadding = horizontalPadding,
+              onSaveSettings = onSavePlantSettings,
             )
             OwnerConsoleTab.REPORTS -> OwnerReportsTabContent(
               customers = customers,
@@ -810,6 +846,7 @@ private fun tabIcon(tab: OwnerConsoleTab): ImageVector = when (tab) {
   OwnerConsoleTab.HANDOVER -> Icons.Outlined.AccountBalanceWallet
   OwnerConsoleTab.COMPLAINTS -> Icons.Outlined.ReportProblem
   OwnerConsoleTab.LOCATION -> Icons.Outlined.LocationOn
+  OwnerConsoleTab.SETTINGS -> Icons.Outlined.Schedule
   OwnerConsoleTab.REPORTS -> Icons.Outlined.Assessment
 }
 

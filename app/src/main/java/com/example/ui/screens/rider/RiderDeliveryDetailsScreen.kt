@@ -83,6 +83,10 @@ import com.example.models.RiderDeliveryStatus
 import com.example.models.formatTimeMillis
 import com.example.ui.theme.AquaFlowThemeTokens
 
+import com.example.components.DeliveryCompletedSuccessModal
+import com.example.components.DeliveryCompletionSummary
+import com.example.models.formatPkr
+
 @Composable
 fun RiderDeliveryDetailsScreen(
   item: RiderDeliveryItem,
@@ -108,6 +112,18 @@ fun RiderDeliveryDetailsScreen(
     note: String,
     referenceId: String,
   ) -> Unit)? = null,
+  onRecordPaymentWithMethod: ((
+    collectionType: CashCollectionType,
+    paymentMethod: String,
+    transactionRef: String,
+    cashReceived: Boolean,
+    amountReceived: Double,
+    paymentDate: String,
+    note: String,
+    referenceId: String,
+  ) -> Unit)? = null,
+  completedDeliverySummary: DeliveryCompletionSummary? = null,
+  onDismissCompletionModal: () -> Unit = {},
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
@@ -231,16 +247,12 @@ fun RiderDeliveryDetailsScreen(
                 latitude = item.deliveryLatitude!!,
                 longitude = item.deliveryLongitude!!,
                 label = item.customerLabel,
+                addressHint = item.deliveryAddress,
               )
             }
             if (item.deliveryDate.isNotBlank()) {
               DetailInfoRow(Icons.Outlined.CalendarToday, strings.riderDeliveryDateLabel, bidiLtr(item.deliveryDate, language))
             }
-            DetailInfoRow(
-              Icons.Outlined.Schedule,
-              strings.riderTimeSlotLabel,
-              strings.displayTimeSlot(item.timeSlot, language),
-            )
             DetailInfoRow(
               Icons.Outlined.WaterDrop,
               strings.riderRequestedQtyLabel,
@@ -385,6 +397,82 @@ fun RiderDeliveryDetailsScreen(
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+
+        // Read-only Payment Collection Summary card (populated by Admin on assignment; Riders cannot edit rate)
+        if (item.hasPaymentSnapshot) {
+          Surface(
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("rider_payment_summary_card"),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+            shadowElevation = 1.dp,
+          ) {
+            Column(
+              modifier = Modifier.padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = strings.riderPaymentSummaryTitle,
+                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                item.paymentStatus?.takeIf { it.isNotBlank() }?.let { status ->
+                  Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = if (status.equals("paid", true) || status.equals("verified", true)) {
+                      extended.successContainer
+                    } else {
+                      extended.warningContainer
+                    },
+                  ) {
+                    Text(
+                      text = status.replace("_", " ").replaceFirstChar { it.uppercase() },
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                      color = if (status.equals("paid", true) || status.equals("verified", true)) {
+                        extended.onSuccessContainer
+                      } else {
+                        extended.onWarningContainer
+                      },
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                  }
+                }
+              }
+              PaymentSummaryRow(strings.riderCustomerLabel, item.customerLabel)
+              PaymentSummaryRow(strings.riderRequestedQtyLabel, strings.bottles19LCount(item.requestedQuantity))
+              PaymentSummaryRow(strings.riderStatDelivered, strings.bottles19LCount(item.bottlesDelivered))
+              if (item.appliedBottleRate > 0.0) {
+                PaymentSummaryRow(strings.billRatePerBottle, bidiLtr(formatPkr(item.appliedBottleRate), language))
+                PaymentSummaryRow(strings.currentDeliveryAmountLabel, bidiLtr(formatPkr(item.currentDeliveryAmount), language))
+              }
+              PaymentSummaryRow(strings.billPreviousBalance, bidiLtr(formatPkr(item.previousOutstandingBalance), language))
+              PaymentSummaryRow(strings.totalPayableLabel, bidiLtr(formatPkr(item.totalPayableAmount), language))
+              PaymentSummaryRow(strings.alreadyPaidLabel, bidiLtr(formatPkr(item.alreadyPaidAmount), language))
+              item.paymentMethod?.takeIf { it.isNotBlank() }?.let { method ->
+                val methodLabel = when (method.lowercase()) {
+                  "monthly_bill" -> strings.paymentTypeMonthlyBill
+                  "easypaisa" -> "Easypaisa"
+                  "jazzcash" -> "JazzCash"
+                  else -> strings.paymentMethodCash
+                }
+                PaymentSummaryRow(strings.paymentMethodLabel, methodLabel)
+              }
+              HorizontalDivider(color = extended.subtleBorder)
+              PaymentSummaryRow(
+                label = strings.billRemainingDue,
+                value = bidiLtr(formatPkr(item.remainingPayableAmount), language),
+                emphasize = true,
               )
             }
           }
@@ -570,15 +658,54 @@ fun RiderDeliveryDetailsScreen(
     )
   }
 
-  if (showCashDialog && onRecordCashCollection != null) {
+  if (showCashDialog && (onRecordCashCollection != null || onRecordPaymentWithMethod != null)) {
     RiderCashCollectionDialog(
       deliveryId = item.deliveryId,
       customerLabel = item.customerLabel,
+      suggestedAmount = item.remainingPayableAmount,
       onConfirm = { type, received, amount, date, note, refId ->
         showCashDialog = false
-        onRecordCashCollection(type, received, amount, date, note, refId)
+        onRecordCashCollection?.invoke(type, received, amount, date, note, refId)
       },
+      onConfirmWithMethod = if (onRecordPaymentWithMethod != null) {
+        { type, method, txRef, received, amount, date, note, refId ->
+          showCashDialog = false
+          onRecordPaymentWithMethod(type, method, txRef, received, amount, date, note, refId)
+        }
+      } else null,
       onDismiss = { showCashDialog = false },
+    )
+  }
+
+  completedDeliverySummary?.let { summary ->
+    DeliveryCompletedSuccessModal(
+      summary = summary,
+      onDismiss = onDismissCompletionModal,
+    )
+  }
+}
+
+@Composable
+private fun PaymentSummaryRow(
+  label: String,
+  value: String,
+  emphasize: Boolean = false,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = label,
+      style = if (emphasize) MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.weight(1f),
+    )
+    Text(
+      text = value,
+      style = if (emphasize) MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+      color = if (emphasize) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
     )
   }
 }

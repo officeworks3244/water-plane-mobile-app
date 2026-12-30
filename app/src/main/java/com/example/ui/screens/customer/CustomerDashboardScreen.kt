@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.SupportAgent
@@ -34,8 +35,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.components.AquaNoticeBanner
+import com.example.components.AquaPrimaryButton
+import com.example.components.AquaSecondaryButton
 import com.example.components.BottleBalanceCard
 import com.example.components.DeliveryStatusCard
+import com.example.components.OrderCountdownCard
 import com.example.components.PaymentSummaryCard
 import com.example.components.QuickActionCard
 import com.example.components.RecentActivityItem
@@ -46,6 +50,7 @@ import com.example.localization.localizedString
 import com.example.models.AuthNoticeKind
 import com.example.models.CustomerDashboardSnapshot
 import com.example.models.CustomerTab
+import com.example.models.OrderListItem
 import com.example.ui.theme.AquaFlowThemeTokens
 
 @Composable
@@ -57,6 +62,9 @@ fun CustomerHomeDashboardContent(
   onNavigateTab: (CustomerTab) -> Unit,
   onOpenComplaint: () -> Unit,
   modifier: Modifier = Modifier,
+  activeOrder: OrderListItem? = null,
+  onOpenOrderDetails: (OrderListItem) -> Unit = {},
+  onOpenUrgentRequest: () -> Unit = {},
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
@@ -84,12 +92,42 @@ fun CustomerHomeDashboardContent(
       }
     }
 
-    // 1. Main Today's Delivery Card
+    // 1. Live active order countdown + large primary action
+    if (activeOrder != null) {
+      item {
+        OrderCountdownCard(order = activeOrder)
+      }
+    }
+
     item {
       DeliveryStatusCard(
         delivery = snapshot.todayDelivery,
-        onViewOrder = { onNavigateTab(CustomerTab.ORDERS) },
+        onViewOrder = {
+          if (activeOrder != null) onOpenOrderDetails(activeOrder)
+          else onNavigateTab(CustomerTab.ORDERS)
+        },
       )
+    }
+
+    item {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        AquaPrimaryButton(
+          text = "Order Water",
+          onClick = { onNavigateTab(CustomerTab.ORDERS) },
+          leadingIcon = Icons.Outlined.WaterDrop,
+          modifier = Modifier.weight(1f),
+          testTag = "home_primary_order_water",
+        )
+        AquaSecondaryButton(
+          text = "Urgent",
+          onClick = onOpenUrgentRequest,
+          modifier = Modifier.weight(0.68f),
+          testTag = "home_urgent_water_button",
+        )
+      }
     }
 
     // 2. Quick Actions Grid (2x2)

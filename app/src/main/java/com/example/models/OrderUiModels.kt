@@ -12,6 +12,7 @@ import java.util.Locale
  */
 enum class OrderDisplayStatus(val label: String) {
   PENDING("Pending"),
+  CONFIRMED("Confirmed"),
   ASSIGNED("Assigned"),
   OUT_FOR_DELIVERY("Out for Delivery"),
   DELIVERED("Delivered"),
@@ -48,6 +49,7 @@ enum class OrderDisplayStatus(val label: String) {
     }
 
     private fun fromOrderWire(wire: String): OrderDisplayStatus = when (wire) {
+      "confirmed" -> CONFIRMED
       "assigned" -> ASSIGNED
       "out_for_delivery" -> OUT_FOR_DELIVERY
       "delivered" -> DELIVERED
@@ -69,12 +71,77 @@ enum class OrderHistoryFilter(val label: String) {
   fun matches(status: OrderDisplayStatus): Boolean = when (this) {
     ALL -> true
     PENDING -> status == OrderDisplayStatus.PENDING ||
+      status == OrderDisplayStatus.CONFIRMED ||
       status == OrderDisplayStatus.ASSIGNED ||
       status == OrderDisplayStatus.OUT_FOR_DELIVERY
     DELIVERED -> status == OrderDisplayStatus.DELIVERED ||
       status == OrderDisplayStatus.PARTIALLY_DELIVERED
     FAILED -> status == OrderDisplayStatus.FAILED
     CANCELLED -> status == OrderDisplayStatus.CANCELLED
+  }
+}
+
+/**
+ * Shared period filter for Customer Order History and Customer Billing summaries.
+ * Uses Asia/Karachi calendar boundaries for accurate Weekly / Monthly / Yearly filtering.
+ */
+enum class BillingPeriodFilter {
+  ALL,
+  WEEKLY,
+  MONTHLY,
+  YEARLY;
+
+  fun matchesMillis(timestampMillis: Long, nowMillis: Long = System.currentTimeMillis()): Boolean {
+    if (this == ALL) return true
+    if (timestampMillis <= 0L) return false
+    val tz = java.util.TimeZone.getTimeZone("Asia/Karachi")
+    val startCal = java.util.Calendar.getInstance(tz).apply {
+      timeInMillis = nowMillis
+      set(java.util.Calendar.HOUR_OF_DAY, 0)
+      set(java.util.Calendar.MINUTE, 0)
+      set(java.util.Calendar.SECOND, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+      when (this@BillingPeriodFilter) {
+        WEEKLY -> add(java.util.Calendar.DAY_OF_YEAR, -6)
+        MONTHLY -> set(java.util.Calendar.DAY_OF_MONTH, 1)
+        YEARLY -> set(java.util.Calendar.DAY_OF_YEAR, 1)
+        ALL -> {}
+      }
+    }
+    return timestampMillis >= startCal.timeInMillis && timestampMillis <= nowMillis + 86_400_000L
+  }
+
+  fun matchesIsoDate(isoDate: String?, nowMillis: Long = System.currentTimeMillis()): Boolean {
+    if (this == ALL) return true
+    if (isoDate.isNullOrBlank()) return false
+    val tz = java.util.TimeZone.getTimeZone("Asia/Karachi")
+    val clean = isoDate.trim()
+    val parsed = runCatching {
+      val pattern = if (clean.length == 7) "yyyy-MM" else "yyyy-MM-dd"
+      SimpleDateFormat(pattern, Locale.US).apply { timeZone = tz }.parse(clean)?.time
+    }.getOrNull() ?: return false
+    if (clean.length == 7 && this == WEEKLY) {
+      val nowMonth = SimpleDateFormat("yyyy-MM", Locale.US).apply { timeZone = tz }.format(Date(nowMillis))
+      return clean == nowMonth
+    }
+    return matchesMillis(parsed, nowMillis)
+  }
+
+  fun rangeLabel(nowMillis: Long = System.currentTimeMillis()): String {
+    val tz = java.util.TimeZone.getTimeZone("Asia/Karachi")
+    val fmt = SimpleDateFormat("MMM dd, yyyy", Locale.US).apply { timeZone = tz }
+    val end = fmt.format(Date(nowMillis))
+    if (this == ALL) return "All records"
+    val startCal = java.util.Calendar.getInstance(tz).apply {
+      timeInMillis = nowMillis
+      when (this@BillingPeriodFilter) {
+        WEEKLY -> add(java.util.Calendar.DAY_OF_YEAR, -6)
+        MONTHLY -> set(java.util.Calendar.DAY_OF_MONTH, 1)
+        YEARLY -> set(java.util.Calendar.DAY_OF_YEAR, 1)
+        ALL -> {}
+      }
+    }
+    return "${fmt.format(startCal.time)} – $end"
   }
 }
 
@@ -258,6 +325,11 @@ data class OrderListItem(
   val customerNote: String,
   val deliveryCompletionDateLabel: String?,
   val createdAtMillis: Long,
+  val plantStatusAtOrder: String? = null,
+  val expectedOpenAtMillis: Long? = null,
+  val expectedDeliveryAtMillis: Long? = null,
+  val deliveryWindowMinutes: Long = PlantTimingPolicy.DEFAULT_DELIVERY_WINDOW_MINUTES,
+  val nextOpenTimeLabel: String? = null,
 ) {
   companion object {
     fun fromFirestore(
@@ -290,10 +362,16 @@ data class OrderListItem(
         actualDeliveredQuantity = actualQty,
         timeSlot = order.timeSlot,
         displayStatus = status,
-        deliveryAddress = parsed.deliveryAddress.ifBlank { fallbackAddress.ifBlank { "Primary delivery address" } },
+        deliveryAddress = order.deliveryAddress?.takeIf { it.isNotBlank() }
+          ?: parsed.deliveryAddress.ifBlank { fallbackAddress.ifBlank { "Primary delivery address" } },
         customerNote = parsed.customerNote,
         deliveryCompletionDateLabel = completionDate,
         createdAtMillis = order.createdAt?.toDate()?.time ?: 0L,
+        plantStatusAtOrder = order.plantStatusAtOrder,
+        expectedOpenAtMillis = order.expectedOpenAt?.toDate()?.time,
+        expectedDeliveryAtMillis = order.expectedDeliveryAt?.toDate()?.time,
+        deliveryWindowMinutes = order.deliveryWindowMinutes ?: PlantTimingPolicy.DEFAULT_DELIVERY_WINDOW_MINUTES,
+        nextOpenTimeLabel = order.nextOpenTimeLabel,
       )
     }
 

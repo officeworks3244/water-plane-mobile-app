@@ -238,10 +238,15 @@ fun OwnerDeliveriesTabContent(
                 )
               }
               if (com.example.models.DeliveryCoordinates.isValid(del.deliveryLatitude, del.deliveryLongitude)) {
+                val hint = listOfNotNull(
+                  del.deliveryAddress?.takeIf { it.isNotBlank() },
+                  del.deliveryArea?.takeIf { it.isNotBlank() },
+                ).joinToString(", ")
                 com.example.components.CoordinatesBadgeRow(
                   latitude = del.deliveryLatitude!!,
                   longitude = del.deliveryLongitude!!,
                   label = del.customerDisplayName?.ifBlank { "Delivery Stop" } ?: "Delivery Stop",
+                  addressHint = hint,
                 )
               }
               Text(

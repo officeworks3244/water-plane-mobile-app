@@ -35,7 +35,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w412dp-h1200dp")
+@Config(sdk = [36], qualifiers = "w412dp-h1200dp")
 class MonthlyBillingTest {
 
   @get:Rule

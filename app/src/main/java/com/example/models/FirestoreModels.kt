@@ -35,6 +35,7 @@ object FirestoreCollections {
   const val ADMIN_PERMISSIONS = "adminPermissions"
   const val CUSTOMER_RIDER_ASSIGNMENTS = "customerRiderAssignments"
   const val RIDER_LOGIN_LOOKUP = "riderLoginLookup"
+  const val PLANT_SETTINGS = "plantSettings"
   const val AUDIT_LOGS = "auditLogs"
 }
 
@@ -140,7 +141,23 @@ data class OrderDoc(
   val deliveryDate: String? = null,
   val previousDeliveryNote: String? = null,
   val status: String = "pending",
+  val plantStatusAtOrder: String? = null, // "open" | "closed"
+  val expectedOpenAt: Timestamp? = null,
+  val expectedDeliveryAt: Timestamp? = null,
+  val deliveryWindowMinutes: Long? = null,
+  val nextOpenTimeLabel: String? = null,
   @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PlantSettingsDoc(
+  val isEnabled: Boolean = true,
+  val openTime: String = "",
+  val closeTime: String = "",
+  val timezone: String = PlantTimingPolicy.PLANT_TIMEZONE_ID,
+  val updatedBy: String? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
@@ -156,7 +173,7 @@ data class DeliveryDoc(
   val emptiesCollected: Long = 0L,
   val extraFullBottles: Long = 0L,
   val timeSlot: String? = null,
-  // Sanitized non-PII delivery snapshot (strictly NO phone, email, bottleRate, or balance)
+  // Sanitized non-PII delivery snapshot (strictly NO phone or email)
   val customerDisplayName: String? = null,
   val deliveryAddress: String? = null,
   val deliveryArea: String? = null,
@@ -164,6 +181,12 @@ data class DeliveryDoc(
   val deliveryLatitude: Double? = null,
   val deliveryLongitude: Double? = null,
   val deliveryDate: String? = null,
+  // Read-only payment snapshot populated by Owner on assignment (Riders cannot edit)
+  val appliedBottleRate: Double? = null,
+  val previousOutstandingBalance: Double? = null,
+  val alreadyPaidAmount: Double? = null,
+  val paymentMethod: String? = null,
+  val paymentStatus: String? = null,
   val previousDeliveryNote: String? = null,
   val deliveryNote: String? = null,
   val failedReason: String? = null,

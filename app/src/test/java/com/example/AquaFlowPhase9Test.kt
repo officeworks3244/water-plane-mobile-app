@@ -299,6 +299,8 @@ class AquaFlowPhase9Test {
         amountReceived: Double,
         paymentDate: String,
         note: String?,
+        paymentMethod: String,
+        transactionRef: String?,
       ): Result<CashCollectionWriteResult> {
         calls += 1
         return Result.success(CashCollectionWriteResult(referenceId))
@@ -338,7 +340,7 @@ class AquaFlowPhase9Test {
     advanceUntilIdle()
 
     assertEquals(1, calls)
-    assertTrue(vm.actionState.value.bannerMessage?.contains("Duplicate cash collection ignored") == true)
+    assertTrue(vm.actionState.value.bannerMessage?.contains("Duplicate payment collection ignored") == true)
   }
 
   @Test

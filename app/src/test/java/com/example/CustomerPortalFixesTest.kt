@@ -3,6 +3,7 @@ package com.example
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -46,7 +47,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class CustomerPortalFixesTest {
 
   @get:Rule
@@ -160,6 +161,7 @@ class CustomerPortalFixesTest {
 
     val doc = CustomerProfileDoc(
       uid = "cust_ord_1",
+      phone = "+92 300 7654321",
       address = "House 5 | Street 2",
       area = "Model Town",
       dailyBottleQuantity = 2,
@@ -194,15 +196,15 @@ class CustomerPortalFixesTest {
     composeTestRule.onNodeWithTag("customer_orders_hub_list")
       .performScrollToNode(hasTestTag("order_note_input"))
     composeTestRule.onNodeWithText("Call at gate").assertExists()
-    composeTestRule.onNodeWithTag("customer_orders_hub_list")
-      .performScrollToNode(hasTestTag("slot_option_morning"))
-    composeTestRule.onNodeWithTag("slot_option_morning").performClick()
+    org.junit.Assert.assertTrue(
+      composeTestRule.onAllNodesWithTag("slot_option_morning").fetchSemanticsNodes().isEmpty(),
+    )
     composeTestRule.onNodeWithTag("customer_orders_hub_list")
       .performScrollToNode(hasTestTag("orders_submit_button"))
     composeTestRule.onNodeWithTag("orders_submit_button").performClick()
     composeTestRule.waitForIdle()
 
-    assertEquals("Morning", submittedSlot)
+    assertEquals("", submittedSlot)
     assertEquals("Call at gate", submittedNote)
   }
 

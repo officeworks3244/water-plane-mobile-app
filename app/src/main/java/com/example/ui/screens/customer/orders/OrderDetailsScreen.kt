@@ -41,6 +41,7 @@ import com.example.components.AquaBackdropVariant
 import com.example.components.AquaNoticeBanner
 import com.example.components.CancelOrderConfirmDialog
 import com.example.components.CustomerPageHeader
+import com.example.components.OrderCountdownCard
 import com.example.components.OrderStatusBadge
 import com.example.components.ProfileStatusBanner
 import com.example.components.SectionCard
@@ -112,6 +113,8 @@ fun OrderDetailsScreen(
         )
       }
 
+      OrderCountdownCard(order = order)
+
       SectionCard(
         title = localizedString(R.string.order_details_title),
         icon = Icons.Outlined.WaterDrop,
@@ -147,10 +150,21 @@ fun OrderDetailsScreen(
         icon = Icons.Outlined.LocalShipping,
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          OrderDetailRow(
-            localizedString(R.string.order_details_slot),
-            strings.displayTimeSlot(order.timeSlot, language),
-          )
+          if (order.timeSlot.isNotBlank()) {
+            OrderDetailRow(
+              localizedString(R.string.order_details_slot),
+              strings.displayTimeSlot(order.timeSlot, language),
+            )
+          }
+          if (order.plantStatusAtOrder.equals("closed", ignoreCase = true)) {
+            OrderDetailRow(
+              "Plant Status at Order",
+              buildString {
+                append("Closed")
+                order.nextOpenTimeLabel?.takeIf { it.isNotBlank() }?.let { append(" — opens $it") }
+              },
+            )
+          }
           OrderDetailRow(localizedString(R.string.order_details_address), order.deliveryAddress)
           OrderDetailRow(
             localizedString(R.string.order_details_customer_note),

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -280,7 +281,10 @@ class AquaFlowResponsiveTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("aqua_app_background_light").assertIsDisplayed()
     composeTestRule.onNodeWithTag("role_card_customer").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("role_card_owner").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("role_card_rider").performScrollTo().assertIsDisplayed()
+    org.junit.Assert.assertTrue(
+      composeTestRule.onAllNodesWithTag("role_card_owner").fetchSemanticsNodes().isEmpty(),
+    )
 
     stage = 1
     composeTestRule.waitForIdle()

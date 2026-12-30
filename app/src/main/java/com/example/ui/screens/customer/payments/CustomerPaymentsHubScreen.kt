@@ -59,8 +59,10 @@ import com.example.localization.LocalAppStrings
 import com.example.localization.bidiLtr
 import com.example.localization.paymentsTabLabel
 import com.example.models.AuthNoticeKind
+import com.example.models.BillingPeriodFilter
 import com.example.models.CustomerFinancialSummary
 import com.example.models.CustomerProfileDoc
+import com.example.models.DeliveryDoc
 import com.example.models.DigitalPaymentMethod
 import com.example.models.LedgerEntryDoc
 import com.example.models.MonthlyBillDoc
@@ -72,6 +74,9 @@ import com.example.models.formatPkr
 import com.example.models.formatTimeMillis
 import com.example.ui.theme.AquaFlowThemeTokens
 import com.example.viewmodels.CustomerPaymentsTab
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.runtime.remember
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -100,10 +105,74 @@ fun CustomerPaymentsHubScreen(
     referenceId: String,
   ) -> Unit,
   modifier: Modifier = Modifier,
+  deliveries: List<DeliveryDoc> = emptyList(),
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
   var showSubmitDialog by rememberSaveable { mutableStateOf(false) }
+  var selectedPeriodName by rememberSaveable { mutableStateOf(BillingPeriodFilter.ALL.name) }
+  val selectedPeriod = remember(selectedPeriodName) {
+    runCatching { BillingPeriodFilter.valueOf(selectedPeriodName) }.getOrDefault(BillingPeriodFilter.ALL)
+  }
+  val customerRate = customerDoc?.bottleRate ?: 0.0
+
+  val filteredBills = remember(billsState, selectedPeriod) {
+    (billsState as? UiState.Success)?.data.orEmpty().filter {
+      selectedPeriod.matchesIsoDate(it.billingMonth)
+    }
+  }
+  val filteredPayments = remember(paymentsState, selectedPeriod) {
+    (paymentsState as? UiState.Success)?.data.orEmpty().filter { pay ->
+      val ms = pay.createdAt?.toDate()?.time ?: 0L
+      if (!pay.paymentDate.isNullOrBlank()) selectedPeriod.matchesIsoDate(pay.paymentDate)
+      else selectedPeriod.matchesMillis(ms)
+    }
+  }
+  val filteredSubmissions = remember(submissionsState, selectedPeriod) {
+    (submissionsState as? UiState.Success)?.data.orEmpty().filter { sub ->
+      val ms = sub.createdAt?.toDate()?.time ?: 0L
+      if (sub.paymentDate.isNotBlank()) selectedPeriod.matchesIsoDate(sub.paymentDate)
+      else selectedPeriod.matchesMillis(ms)
+    }
+  }
+  val filteredLedger = remember(ledgerState, selectedPeriod) {
+    (ledgerState as? UiState.Success)?.data.orEmpty().filter { entry ->
+      selectedPeriod.matchesMillis(entry.createdAt?.toDate()?.time ?: 0L)
+    }
+  }
+  val periodDeliveredBottles = remember(deliveries, filteredBills, selectedPeriod) {
+    val fromDeliveries = deliveries
+      .filter { del ->
+        val s = del.status.trim().lowercase()
+        (s == "delivered" || s == "partially_delivered") && del.bottlesDelivered > 0L
+      }
+      .filter { del ->
+        val ms = (del.deliveredAt ?: del.updatedAt ?: del.createdAt)?.toDate()?.time ?: 0L
+        if (!del.deliveryDate.isNullOrBlank()) selectedPeriod.matchesIsoDate(del.deliveryDate)
+        else selectedPeriod.matchesMillis(ms)
+      }
+      .sumOf { it.bottlesDelivered }
+    if (fromDeliveries > 0L) fromDeliveries else filteredBills.sumOf { it.totalBottles }
+  }
+  val periodChargedAmount = remember(periodDeliveredBottles, customerRate, filteredBills) {
+    if (customerRate > 0.0 && periodDeliveredBottles > 0L) {
+      periodDeliveredBottles * customerRate
+    } else {
+      filteredBills.sumOf { it.totalAmount }
+    }
+  }
+  val periodVerifiedPaid = remember(filteredPayments) {
+    filteredPayments
+      .filter { it.status.trim().lowercase() in setOf("verified", "paid", "completed", "approved") }
+      .sumOf { it.amount }
+  }
+  val periodRemainingDue = remember(selectedPeriod, summary.outstandingBalance, periodChargedAmount, periodVerifiedPaid) {
+    if (selectedPeriod == BillingPeriodFilter.ALL) {
+      summary.outstandingBalance
+    } else {
+      (periodChargedAmount - periodVerifiedPaid).coerceAtLeast(0.0)
+    }
+  }
 
   BoxWithConstraints(
     modifier = modifier.fillMaxSize(),
@@ -217,25 +286,104 @@ fun CustomerPaymentsHubScreen(
             }
 
             Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              BalanceMetricTile(
-                label = strings.paymentsOutstandingShort,
-                value = bidiLtr(formatPkr(summary.outstandingBalance)),
-                valueColor = if (summary.outstandingBalance > 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("customer_outstanding_balance"),
+              BillingPeriodFilter.entries.forEach { period ->
+                val isSelected = selectedPeriod == period
+                val label = when (period) {
+                  BillingPeriodFilter.ALL -> strings.periodFilterAll
+                  BillingPeriodFilter.WEEKLY -> strings.periodFilterWeekly
+                  BillingPeriodFilter.MONTHLY -> strings.periodFilterMonthly
+                  BillingPeriodFilter.YEARLY -> strings.periodFilterYearly
+                }
+                FilterChip(
+                  selected = isSelected,
+                  onClick = { selectedPeriodName = period.name },
+                  label = {
+                    Text(
+                      text = label,
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                      maxLines = 1,
+                    )
+                  },
+                  colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                  ),
+                  modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("billing_period_${period.name.lowercase()}"),
+                )
+              }
+            }
+
+            if (selectedPeriod != BillingPeriodFilter.ALL) {
+              Text(
+                text = bidiLtr(selectedPeriod.rangeLabel()),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-              BalanceMetricTile(
-                label = strings.paymentsAdvanceShort,
-                value = bidiLtr(formatPkr(summary.advanceBalance)),
-                valueColor = extended.success,
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("customer_advance_balance"),
-              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                BalanceMetricTile(
+                  label = strings.billingDeliveredQtyLabel,
+                  value = bidiLtr("$periodDeliveredBottles × 19L"),
+                  valueColor = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.weight(1f),
+                )
+                BalanceMetricTile(
+                  label = strings.billingChargedAmountLabel,
+                  value = bidiLtr(formatPkr(periodChargedAmount)),
+                  valueColor = MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.weight(1f),
+                )
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                BalanceMetricTile(
+                  label = strings.billVerifiedPaid,
+                  value = bidiLtr(formatPkr(periodVerifiedPaid)),
+                  valueColor = extended.success,
+                  modifier = Modifier.weight(1f),
+                )
+                BalanceMetricTile(
+                  label = strings.billRemainingDue,
+                  value = bidiLtr(formatPkr(periodRemainingDue)),
+                  valueColor = if (periodRemainingDue > 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.weight(1f),
+                )
+              }
+            } else {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                BalanceMetricTile(
+                  label = strings.paymentsOutstandingShort,
+                  value = bidiLtr(formatPkr(summary.outstandingBalance)),
+                  valueColor = if (summary.outstandingBalance > 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("customer_outstanding_balance"),
+                )
+                BalanceMetricTile(
+                  label = strings.paymentsAdvanceShort,
+                  value = bidiLtr(formatPkr(summary.advanceBalance)),
+                  valueColor = extended.success,
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("customer_advance_balance"),
+                )
+              }
             }
 
             if (summary.pendingSubmissionCount > 0) {
@@ -317,8 +465,19 @@ fun CustomerPaymentsHubScreen(
               subtitle = strings.paymentsNoBillsSub,
             )
           }
-          is UiState.Success -> items(billsState.data, key = { it.id.ifBlank { "${it.customerId}_${it.billingMonth}" } }) { bill ->
-            MonthlyBillCard(bill = bill)
+          is UiState.Success -> {
+            if (filteredBills.isEmpty()) {
+              item {
+                AquaEmptyView(
+                  title = strings.paymentsNoBillsTitle,
+                  subtitle = strings.billingEmptyForPeriodSub,
+                )
+              }
+            } else {
+              items(filteredBills, key = { it.id.ifBlank { "${it.customerId}_${it.billingMonth}" } }) { bill ->
+                MonthlyBillCard(bill = bill)
+              }
+            }
           }
         }
 
@@ -331,8 +490,19 @@ fun CustomerPaymentsHubScreen(
               subtitle = strings.paymentsNoPaymentsSub,
             )
           }
-          is UiState.Success -> items(paymentsState.data, key = { it.id.ifBlank { it.referenceId.orEmpty() } }) { payment ->
-            PaymentRecordCard(payment = payment)
+          is UiState.Success -> {
+            if (filteredPayments.isEmpty()) {
+              item {
+                AquaEmptyView(
+                  title = strings.paymentsNoPaymentsTitle,
+                  subtitle = strings.billingEmptyForPeriodSub,
+                )
+              }
+            } else {
+              items(filteredPayments, key = { it.id.ifBlank { it.referenceId.orEmpty() } }) { payment ->
+                PaymentRecordCard(payment = payment)
+              }
+            }
           }
         }
 
@@ -345,8 +515,19 @@ fun CustomerPaymentsHubScreen(
               subtitle = strings.paymentsNoDigitalSub,
             )
           }
-          is UiState.Success -> items(submissionsState.data, key = { it.referenceId.ifBlank { it.id } }) { sub ->
-            DigitalSubmissionCard(submission = sub)
+          is UiState.Success -> {
+            if (filteredSubmissions.isEmpty()) {
+              item {
+                AquaEmptyView(
+                  title = strings.paymentsNoDigitalTitle,
+                  subtitle = strings.billingEmptyForPeriodSub,
+                )
+              }
+            } else {
+              items(filteredSubmissions, key = { it.referenceId.ifBlank { it.id } }) { sub ->
+                DigitalSubmissionCard(submission = sub)
+              }
+            }
           }
         }
 
@@ -359,8 +540,19 @@ fun CustomerPaymentsHubScreen(
               subtitle = strings.paymentsNoLedgerSub,
             )
           }
-          is UiState.Success -> items(ledgerState.data, key = { it.id.ifBlank { it.referenceId.orEmpty() } }) { entry ->
-            LedgerEntryCard(entry = entry)
+          is UiState.Success -> {
+            if (filteredLedger.isEmpty()) {
+              item {
+                AquaEmptyView(
+                  title = strings.paymentsNoLedgerTitle,
+                  subtitle = strings.billingEmptyForPeriodSub,
+                )
+              }
+            } else {
+              items(filteredLedger, key = { it.id.ifBlank { it.referenceId.orEmpty() } }) { entry ->
+                LedgerEntryCard(entry = entry)
+              }
+            }
           }
         }
       }

@@ -171,6 +171,18 @@ fun RiderPortalScreen(
     val isUrgent = category.equals("urgent_requests", ignoreCase = true) ||
       targetTab.equals("urgent", ignoreCase = true)
     viewModel.highlightUrgentRequest(if (isUrgent) relatedId else null)
+    val isOrderOrDelivery = category.equals("orders", ignoreCase = true) ||
+      category.equals("deliveries", ignoreCase = true)
+    if (!isUrgent && isOrderOrDelivery && relatedId.isNotBlank()) {
+      val normalizedDeliveryId = if (relatedId.startsWith("del_")) relatedId else "del_$relatedId"
+      val currentItems = (deliveriesState as? UiState.Success)?.data.orEmpty()
+      val matchedItem = currentItems.firstOrNull {
+        it.deliveryId == relatedId || it.orderId == relatedId || it.deliveryId == normalizedDeliveryId
+      }
+      if (matchedItem != null) {
+        onOpenDeliveryDetails(matchedItem)
+      }
+    }
   }
 
   LaunchedEffect(pendingNotificationNav) {
