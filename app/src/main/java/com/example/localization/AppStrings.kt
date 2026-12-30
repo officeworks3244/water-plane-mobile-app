@@ -1630,6 +1630,7 @@ fun AppStrings.ownerTabLabel(tab: OwnerConsoleTab): String = when (tab) {
   OwnerConsoleTab.LOCATION -> ownerTabLocation
   OwnerConsoleTab.SETTINGS -> "Plant Timings"
   OwnerConsoleTab.REPORTS -> ownerTabReports
+  OwnerConsoleTab.MORE -> "More"
 }
 
 fun AppStrings.timeSlotLabel(slot: DeliveryTimeSlot): String = when (slot) {
