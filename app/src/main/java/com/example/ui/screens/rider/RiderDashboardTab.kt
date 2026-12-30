@@ -270,7 +270,7 @@ fun RiderDashboardTab(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         RiderKpiTile(
-          label = "Today",
+          label = "Assigned",
           value = metrics.totalAssignedOrders.toString(),
           accentColor = MaterialTheme.colorScheme.primary,
           containerColor = MaterialTheme.colorScheme.primaryContainer,
