@@ -99,15 +99,6 @@ fun CustomerHomeDashboardContent(
       }
     }
 
-    item {
-      DeliveryStatusCard(
-        delivery = snapshot.todayDelivery,
-        onViewOrder = {
-          if (activeOrder != null) onOpenOrderDetails(activeOrder)
-          else onNavigateTab(CustomerTab.ORDERS)
-        },
-      )
-    }
 
     item {
       Row(
@@ -122,7 +113,7 @@ fun CustomerHomeDashboardContent(
           testTag = "home_primary_order_water",
         )
         AquaSecondaryButton(
-          text = "Urgent",
+          text = "Urgent Request",
           onClick = onOpenUrgentRequest,
           modifier = Modifier.weight(0.68f),
           testTag = "home_urgent_water_button",
@@ -130,69 +121,11 @@ fun CustomerHomeDashboardContent(
       }
     }
 
-    // 2. Quick Actions Grid (2x2)
-    item {
-      Column {
-        SectionHeaderRow(title = localizedString(R.string.section_quick_actions))
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          QuickActionCard(
-            title = localizedString(R.string.action_order_water),
-            subtitle = localizedString(R.string.action_order_water_sub),
-            icon = Icons.Outlined.WaterDrop,
-            iconTint = MaterialTheme.colorScheme.primary,
-            iconBackground = MaterialTheme.colorScheme.primaryContainer,
-            onClick = { onNavigateTab(CustomerTab.ORDERS) },
-            modifier = Modifier.weight(1f),
-            testTag = "quick_action_order_water",
-          )
-          QuickActionCard(
-            title = localizedString(R.string.action_payment_bills),
-            subtitle = localizedString(R.string.action_payment_bills_sub),
-            icon = Icons.Outlined.Payments,
-            iconTint = extended.success,
-            iconBackground = extended.successContainer,
-            onClick = { onNavigateTab(CustomerTab.PAYMENTS) },
-            modifier = Modifier.weight(1f),
-            testTag = "quick_action_payments",
-          )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          QuickActionCard(
-            title = localizedString(R.string.action_delivery_history),
-            subtitle = localizedString(R.string.action_delivery_history_sub),
-            icon = Icons.Outlined.History,
-            iconTint = MaterialTheme.colorScheme.secondary,
-            iconBackground = MaterialTheme.colorScheme.secondaryContainer,
-            onClick = { onNavigateTab(CustomerTab.HISTORY) },
-            modifier = Modifier.weight(1f),
-            testTag = "quick_action_history",
-          )
-          QuickActionCard(
-            title = localizedString(R.string.action_raise_complaint),
-            subtitle = localizedString(R.string.action_raise_complaint_sub),
-            icon = Icons.Outlined.SupportAgent,
-            iconTint = extended.warning,
-            iconBackground = extended.warningContainer,
-            onClick = onOpenComplaint,
-            modifier = Modifier.weight(1f),
-            testTag = "quick_action_complaint",
-          )
-        }
-      }
-    }
-
+    // Bottle balance
     // 3. Bottle Information
     item {
       Column {
-        SectionHeaderRow(title = localizedString(R.string.section_bottle_info))
+        SectionHeaderRow(title = "Bottle Balance")
         Spacer(modifier = Modifier.height(10.dp))
         BottleBalanceCard(summary = snapshot.bottleSummary)
       }
@@ -201,72 +134,11 @@ fun CustomerHomeDashboardContent(
     // 4. Payment Overview
     item {
       Column {
-        SectionHeaderRow(title = localizedString(R.string.section_payment_overview))
+        SectionHeaderRow(title = "Outstanding Payment")
         Spacer(modifier = Modifier.height(10.dp))
         PaymentSummaryCard(
           summary = snapshot.paymentSummary,
           onViewBill = { onNavigateTab(CustomerTab.PAYMENTS) },
-        )
-      }
-    }
-
-    // 5. Recent Activity Header
-    item {
-      SectionHeaderRow(
-        title = localizedString(R.string.section_recent_activity),
-        actionLabel = localizedString(R.string.section_view_all),
-        onAction = { onNavigateTab(CustomerTab.HISTORY) },
-      )
-    }
-
-    // Recent Activity Items or honest empty state
-    if (snapshot.recentActivities.isEmpty()) {
-      item {
-        Surface(
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("customer_home_empty_activity"),
-          shape = RoundedCornerShape(16.dp),
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, extended.subtleBorder),
-        ) {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 20.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            Icon(
-              imageVector = Icons.Outlined.History,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.size(28.dp),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-              text = strings.stateEmptyTitle,
-              style = MaterialTheme.typography.titleSmall,
-              color = MaterialTheme.colorScheme.onSurface,
-              textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = strings.stateEmptySubtitle,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              textAlign = TextAlign.Center,
-            )
-          }
-        }
-      }
-    } else {
-      items(
-        items = snapshot.recentActivities.take(5),
-        key = { it.id },
-      ) { activity ->
-        RecentActivityItem(
-          activity = activity,
-          onClick = { onNavigateTab(CustomerTab.HISTORY) },
         )
       }
     }
