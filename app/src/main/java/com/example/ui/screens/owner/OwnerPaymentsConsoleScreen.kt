@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -361,9 +360,6 @@ fun OwnerPaymentsConsoleContent(
   val effectiveTab = if (selectedTab in visibleTabs) selectedTab else OwnerConsoleTab.DASHBOARD
   val pendingCount = remember(submissions) {
     submissions.count { it.status.equals("pending_verification", ignoreCase = true) }
-  }
-  val pendingOrdersCount = remember(orders) {
-    orders.count { it.status.equals("pending", ignoreCase = true) }
   }
   val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
   LaunchedEffect(actionState.bannerMessage, actionState.isError) {
