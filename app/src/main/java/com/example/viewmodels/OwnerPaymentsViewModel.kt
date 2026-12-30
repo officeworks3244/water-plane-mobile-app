@@ -67,6 +67,7 @@ enum class OwnerConsoleTab(val label: String) {
   LOCATION("Locations"),
   SETTINGS("Plant Timings"),
   REPORTS("Reports"),
+  MORE("More"),
 }
 
 data class OwnerActionState(

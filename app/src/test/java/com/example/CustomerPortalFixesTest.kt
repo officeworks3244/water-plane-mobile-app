@@ -266,7 +266,7 @@ class CustomerPortalFixesTest {
           liveCustomerDoc = CustomerProfileDoc(uid = "cust_1", fullName = "Ali", email = "ali@example.com"),
           onEditProfile = {},
           onManageAddresses = {},
-          onOrderPreferences = {},
+          onOpenComplaint = {},
           onCompleteProfile = {},
           onSwitchRole = {},
           onExitOrSignOut = { signOutClicked = true },

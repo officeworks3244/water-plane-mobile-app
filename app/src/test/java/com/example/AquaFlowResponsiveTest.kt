@@ -352,7 +352,6 @@ class AquaFlowResponsiveTest {
             statusMessage = null,
             onDismissStatus = {},
             onNavigateTab = {},
-            onOpenComplaint = {},
           )
           1 -> CustomerHistoryScreen(
             snapshot = emptySnapshot,
@@ -422,8 +421,8 @@ class AquaFlowResponsiveTest {
     }
 
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("customer_home_list").performScrollToNode(hasTestTag("customer_home_empty_activity"))
-    composeTestRule.onNodeWithTag("customer_home_empty_activity").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("home_primary_order_water").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("home_urgent_water_button").assertIsDisplayed()
 
     stage = 1
     composeTestRule.waitForIdle()

@@ -7,10 +7,14 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.example.components.AquaFloatingBottomBar
@@ -20,9 +24,8 @@ import com.example.localization.ownerTabLabel
 import com.example.viewmodels.OwnerConsoleTab
 
 /**
- * Floating white-and-blue pill-shaped bottom navigation bar for the Owner & Admin Console.
- * Stays synchronized with the top scrollable chip bar for Customers, Riders, Dashboard (center),
- * Deliveries, and Stock, and clears all active dots when another top-bar tab is selected.
+ * Single five-item navigation for the Owner & Admin Console.
+ * Secondary modules are grouped under More to keep the main workflow uncluttered.
  */
 @Composable
 fun OwnerFloatingBottomBar(
@@ -56,12 +59,8 @@ fun OwnerFloatingBottomBar(
     ),
     centerItem = navItem(OwnerConsoleTab.DASHBOARD, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
     rightItems = listOf(
-      navItem(
-        OwnerConsoleTab.DELIVERIES,
-        Icons.AutoMirrored.Rounded.FactCheck,
-        Icons.AutoMirrored.Outlined.FactCheck,
-      ),
-      navItem(OwnerConsoleTab.STOCK, Icons.Rounded.Inventory2, Icons.Outlined.Inventory2),
+      navItem(OwnerConsoleTab.ORDERS, Icons.Rounded.ShoppingBag, Icons.Outlined.ShoppingBag),
+      navItem(OwnerConsoleTab.MORE, Icons.Rounded.MenuBook, Icons.Outlined.MenuBook),
     ),
     barTestTag = "owner_floating_bottom_bar",
     modifier = modifier,
