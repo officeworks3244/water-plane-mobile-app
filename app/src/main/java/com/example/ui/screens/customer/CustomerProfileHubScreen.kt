@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WaterDrop
@@ -81,7 +82,7 @@ fun CustomerProfileHubContent(
   liveCustomerDoc: CustomerProfileDoc?,
   onEditProfile: () -> Unit,
   onManageAddresses: () -> Unit,
-  onOrderPreferences: () -> Unit,
+  onOpenComplaint: () -> Unit,
   onCompleteProfile: () -> Unit,
   onSwitchRole: () -> Unit,
   onExitOrSignOut: () -> Unit,
@@ -293,6 +294,13 @@ fun CustomerProfileHubContent(
               subtitle = localizedString(R.string.profile_addresses_subtitle),
               onClick = onManageAddresses,
               testTag = "profile_addresses_tile",
+            )
+            ProfileNavTile(
+              icon = Icons.Outlined.SupportAgent,
+              title = strings.actionRaiseComplaint,
+              subtitle = strings.actionRaiseComplaintSub,
+              onClick = onOpenComplaint,
+              testTag = "profile_raise_complaint_tile",
             )
           }
         }
