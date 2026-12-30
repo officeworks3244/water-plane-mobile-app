@@ -388,17 +388,6 @@ fun OwnerPaymentsConsoleContent(
     ) {
       val isCompact = maxWidth < 340.dp
       val horizontalPadding = adaptiveHorizontalPadding(maxWidth, compact = 12.dp, standard = 16.dp, expanded = 24.dp)
-      val tabsRowState = rememberLazyListState()
-
-      LaunchedEffect(effectiveTab, isAccountSuspended) {
-        if (!isAccountSuspended) {
-          val targetIndex = visibleTabs.indexOf(effectiveTab)
-          if (targetIndex >= 0) {
-            tabsRowState.animateScrollToItem(targetIndex)
-          }
-        }
-      }
-
       Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
@@ -479,57 +468,6 @@ fun OwnerPaymentsConsoleContent(
                   AquaLanguageSelector(compact = true)
                 }
 
-                if (!isAccountSuspended) {
-                  LazyRow(
-                    state = tabsRowState,
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .testTag("owner_tabs_row"),
-                    contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    items(visibleTabs) { tab ->
-                      val isSelected = tab == effectiveTab
-                      val tabTitle = strings.ownerTabLabel(tab)
-                      FilterChip(
-                        selected = isSelected,
-                        onClick = { onSelectTab(tab) },
-                        leadingIcon = {
-                          Icon(
-                            imageVector = tabIcon(tab),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                          )
-                        },
-                        label = {
-                          val label = when {
-                            tab == OwnerConsoleTab.APPROVALS && pendingCount > 0 -> "$tabTitle ($pendingCount)"
-                            tab == OwnerConsoleTab.ORDERS && pendingOrdersCount > 0 -> "$tabTitle ($pendingOrdersCount)"
-                            else -> tabTitle
-                          }
-                          Text(label, fontWeight = FontWeight.SemiBold)
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                          containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                          labelColor = MaterialTheme.colorScheme.onSurface,
-                          iconColor = MaterialTheme.colorScheme.primary,
-                          selectedContainerColor = MaterialTheme.colorScheme.primary,
-                          selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                          selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                          enabled = true,
-                          selected = isSelected,
-                          borderColor = MaterialTheme.colorScheme.outline,
-                          selectedBorderColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        modifier = Modifier
-                          .heightIn(min = 48.dp)
-                          .testTag("owner_tab_${tab.name.lowercase()}"),
-                      )
-                    }
-                  }
-                }
                 HorizontalDivider(color = extended.subtleBorder, thickness = 1.dp)
               }
             }
@@ -832,6 +770,49 @@ fun OwnerPaymentsConsoleContent(
   }
 }
 
+@Composable
+private fun OwnerMoreTabContent(
+  horizontalPadding: Dp,
+  onNavigateTab: (OwnerConsoleTab) -> Unit,
+) {
+  val strings = LocalAppStrings.current
+  val moreTabs = listOf(
+    OwnerConsoleTab.DELIVERIES,
+    OwnerConsoleTab.STOCK,
+    OwnerConsoleTab.APPROVALS,
+    OwnerConsoleTab.RATES,
+    OwnerConsoleTab.BILLING,
+    OwnerConsoleTab.LEDGER,
+    OwnerConsoleTab.HANDOVER,
+    OwnerConsoleTab.COMPLAINTS,
+    OwnerConsoleTab.LOCATION,
+    OwnerConsoleTab.SETTINGS,
+    OwnerConsoleTab.REPORTS,
+  )
+  LazyColumn(
+    modifier = Modifier.fillMaxWidth().testTag("owner_more_options_list"),
+    contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    item {
+      Text(
+        text = strings.ownerTabLabel(OwnerConsoleTab.MORE),
+        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+    }
+    items(moreTabs) { tab ->
+      AquaSecondaryButton(
+        text = strings.ownerTabLabel(tab),
+        onClick = { onNavigateTab(tab) },
+        leadingIcon = tabIcon(tab),
+        modifier = Modifier.fillMaxWidth(),
+        testTag = "owner_more_${tab.name.lowercase()}",
+      )
+    }
+  }
+}
+
 private fun tabIcon(tab: OwnerConsoleTab): ImageVector = when (tab) {
   OwnerConsoleTab.DASHBOARD -> Icons.Outlined.Dashboard
   OwnerConsoleTab.CUSTOMERS -> Icons.Outlined.Group
@@ -848,6 +829,7 @@ private fun tabIcon(tab: OwnerConsoleTab): ImageVector = when (tab) {
   OwnerConsoleTab.LOCATION -> Icons.Outlined.LocationOn
   OwnerConsoleTab.SETTINGS -> Icons.Outlined.Schedule
   OwnerConsoleTab.REPORTS -> Icons.Outlined.Assessment
+  OwnerConsoleTab.MORE -> Icons.Outlined.MenuBook
 }
 
 @Composable
