@@ -175,44 +175,6 @@ fun RiderDashboardTab(
             )
           }
 
-          if (effectiveDutyStart != null || effectiveDutyEnd != null || effectiveLoadedBottles > 0L) {
-            Surface(
-              modifier = Modifier.fillMaxWidth(),
-              shape = MaterialTheme.shapes.medium,
-              color = MaterialTheme.colorScheme.surfaceVariant,
-            ) {
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-              ) {
-                FlowRow(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                  Text(
-                    text = "Started: ${formatTimeMillis(effectiveDutyStart)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                  Text(
-                    text = "Ended: ${formatTimeMillis(effectiveDutyEnd)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-                if (effectiveLoadedBottles > 0L) {
-                  Text(
-                    text = "Loaded at duty start: $effectiveLoadedBottles × 19L",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                  )
-                }
-              }
-            }
-          }
 
           AquaPrimaryButton(
             text = if (isOnDuty) "End Duty" else "Start Duty",
@@ -269,7 +231,7 @@ fun RiderDashboardTab(
               color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
             )
             AquaPrimaryButton(
-              text = "View Order",
+              text = "View Delivery",
               onClick = { onSelectDelivery(nextActiveDelivery) },
               leadingIcon = Icons.Outlined.LocalShipping,
               testTag = "rider_next_delivery_view_button",
@@ -303,196 +265,31 @@ fun RiderDashboardTab(
         )
       }
 
-      // 6 KPI Summary Tiles
-      Text(
-        text = "Today's Route Overview",
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = MaterialTheme.colorScheme.onBackground,
-      )
-
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (isExtraNarrow) {
-          RiderKpiTile(
-            label = "Assigned Orders",
-            value = metrics.totalAssignedOrders.toString(),
-            accentColor = MaterialTheme.colorScheme.primary,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.fillMaxWidth().testTag("kpi_assigned_orders"),
-          )
-          RiderKpiTile(
-            label = "Pending",
-            value = metrics.pendingDeliveries.toString(),
-            accentColor = extended.warning,
-            containerColor = extended.warningContainer,
-            modifier = Modifier.fillMaxWidth().testTag("kpi_pending_deliveries"),
-          )
-          RiderKpiTile(
-            label = "Completed",
-            value = metrics.completedDeliveries.toString(),
-            accentColor = extended.success,
-            containerColor = extended.successContainer,
-            modifier = Modifier.fillMaxWidth().testTag("kpi_completed_deliveries"),
-          )
-          RiderKpiTile(
-            label = "Failed",
-            value = metrics.failedDeliveries.toString(),
-            accentColor = MaterialTheme.colorScheme.error,
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            modifier = Modifier.fillMaxWidth().testTag("kpi_failed_deliveries"),
-          )
-          RiderKpiTile(
-            label = "Bottles to Deliver",
-            value = metrics.totalBottlesToDeliver.toString(),
-            accentColor = MaterialTheme.colorScheme.secondary,
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            modifier = Modifier.fillMaxWidth().testTag("kpi_total_bottles"),
-          )
-          RiderKpiTile(
-            label = "Loaded Stock Left",
-            value = metrics.currentLoadedStock.toString(),
-            accentColor = extended.ownerAccent,
-            containerColor = extended.ownerContainer,
-            modifier = Modifier.fillMaxWidth().testTag("kpi_loaded_stock"),
-          )
-        } else {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          RiderKpiTile(
-            label = "Assigned Orders",
-            value = metrics.totalAssignedOrders.toString(),
-            accentColor = MaterialTheme.colorScheme.primary,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier
-              .weight(1f)
-              .testTag("kpi_assigned_orders"),
-          )
-          RiderKpiTile(
-            label = "Pending",
-            value = metrics.pendingDeliveries.toString(),
-            accentColor = extended.warning,
-            containerColor = extended.warningContainer,
-            modifier = Modifier
-              .weight(1f)
-              .testTag("kpi_pending_deliveries"),
-          )
-        }
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          RiderKpiTile(
-            label = "Completed",
-            value = metrics.completedDeliveries.toString(),
-            accentColor = extended.success,
-            containerColor = extended.successContainer,
-            modifier = Modifier
-              .weight(1f)
-              .testTag("kpi_completed_deliveries"),
-          )
-          RiderKpiTile(
-            label = "Failed",
-            value = metrics.failedDeliveries.toString(),
-            accentColor = MaterialTheme.colorScheme.error,
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            modifier = Modifier
-              .weight(1f)
-              .testTag("kpi_failed_deliveries"),
-          )
-        }
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          RiderKpiTile(
-            label = "Bottles to Deliver",
-            value = metrics.totalBottlesToDeliver.toString(),
-            accentColor = MaterialTheme.colorScheme.secondary,
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            modifier = Modifier
-              .weight(1f)
-              .testTag("kpi_total_bottles"),
-          )
-          RiderKpiTile(
-            label = "Loaded Stock Left",
-            value = metrics.currentLoadedStock.toString(),
-            accentColor = extended.ownerAccent,
-            containerColor = extended.ownerContainer,
-            modifier = Modifier
-              .weight(1f)
-              .testTag("kpi_loaded_stock"),
-          )
-        }
-        }
-      }
-
-      // Quick navigation actions
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        AquaSecondaryButton(
-          text = "Deliveries",
-          onClick = onOpenDeliveries,
-          leadingIcon = Icons.Outlined.LocalShipping,
-          modifier = Modifier.weight(1f),
-          testTag = "rider_quick_deliveries_button",
+        RiderKpiTile(
+          label = "Today",
+          value = metrics.totalAssignedOrders.toString(),
+          accentColor = MaterialTheme.colorScheme.primary,
+          containerColor = MaterialTheme.colorScheme.primaryContainer,
+          modifier = Modifier.weight(1f).testTag("kpi_assigned_orders"),
         )
-        AquaSecondaryButton(
-          text = "Bottle Stock",
-          onClick = onOpenStock,
-          leadingIcon = Icons.Outlined.Inventory2,
-          modifier = Modifier.weight(1f),
-          testTag = "rider_quick_stock_button",
+        RiderKpiTile(
+          label = "Pending",
+          value = metrics.pendingDeliveries.toString(),
+          accentColor = extended.warning,
+          containerColor = extended.warningContainer,
+          modifier = Modifier.weight(1f).testTag("kpi_pending_deliveries"),
         )
-      }
-
-      // Active preview of next deliveries
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text(
-          text = "Next Assigned Deliveries",
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = MaterialTheme.colorScheme.onBackground,
-          modifier = Modifier.weight(1f),
+        RiderKpiTile(
+          label = "Stock left",
+          value = metrics.currentLoadedStock.toString(),
+          accentColor = extended.ownerAccent,
+          containerColor = extended.ownerContainer,
+          modifier = Modifier.weight(1f).testTag("kpi_loaded_stock"),
         )
-        if (metrics.outForDeliveryCount > 0) {
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text = "${metrics.outForDeliveryCount} in transit",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.secondary,
-          )
-        }
-      }
-
-      when (deliveriesState) {
-        is UiState.Idle, is UiState.Loading -> AquaLoadingView(message = "Loading assigned route...")
-        is UiState.Empty -> AquaEmptyView(
-          title = "No Assigned Deliveries",
-          subtitle = "Once the plant owner assigns orders to your account, they will appear here.",
-        )
-        is UiState.Error -> AquaErrorView(
-          title = "Unable to Load Route",
-          subtitle = deliveriesState.message ?: "Check your internet connection and try again.",
-        )
-        is UiState.Success -> {
-          val previewItems = deliveriesState.data
-            .sortedBy { if (it.status.isTerminal) 1 else 0 }
-            .take(3)
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            previewItems.forEach { item ->
-              RiderDeliveryCard(
-                item = item,
-                onClick = { onSelectDelivery(item) },
-              )
-            }
-          }
-        }
       }
 
       Spacer(modifier = Modifier.height(8.dp))
