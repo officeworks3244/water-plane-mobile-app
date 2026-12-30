@@ -737,7 +737,6 @@ fun OwnerPaymentsConsoleContent(
       }
     }
   }
-}
 
   verifyTarget?.let { target ->
     VerifySubmissionDialog(
