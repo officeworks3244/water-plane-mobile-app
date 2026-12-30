@@ -60,7 +60,6 @@ fun CustomerHomeDashboardContent(
   isStatusError: Boolean = false,
   onDismissStatus: () -> Unit,
   onNavigateTab: (CustomerTab) -> Unit,
-  onOpenComplaint: () -> Unit,
   modifier: Modifier = Modifier,
   activeOrder: OrderListItem? = null,
   onOpenOrderDetails: (OrderListItem) -> Unit = {},
