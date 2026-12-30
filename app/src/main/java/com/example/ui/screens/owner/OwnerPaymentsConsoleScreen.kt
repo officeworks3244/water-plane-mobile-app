@@ -727,13 +727,16 @@ fun OwnerPaymentsConsoleContent(
               urgentRequests = urgentRequests,
               horizontalPadding = horizontalPadding,
             )
+            OwnerConsoleTab.MORE -> OwnerMoreTabContent(
+              horizontalPadding = horizontalPadding,
+              onNavigateTab = onSelectTab,
+            )
             }
           }
         }
       }
     }
   }
-}
 }
 
   verifyTarget?.let { target ->
