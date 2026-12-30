@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -91,16 +90,12 @@ fun RiderDashboardTab(
   val area = riderProfile?.assignedArea?.takeIf { it.isNotBlank() } ?: "Assigned Route"
   val dutyStatus = RiderDutyStatus.fromWire(riderProfile?.dutyStatus)
   val isOnDuty = dutyStatus == RiderDutyStatus.ON_DUTY
-  val effectiveDutyStart = riderProfile?.dutyStartTime?.toDate()?.time ?: dutyStartTimeMillis
-  val effectiveDutyEnd = riderProfile?.dutyEndTime?.toDate()?.time ?: dutyEndTimeMillis
-  val effectiveLoadedBottles = maxOf(riderProfile?.loadedFullBottles ?: 0L, sessionLoadedBottles)
   var showStartDutyDialog by rememberSaveable { mutableStateOf(false) }
 
   BoxWithConstraints(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter,
   ) {
-    val isExtraNarrow = maxWidth < 300.dp
     val horizontalPadding = adaptiveHorizontalPadding(maxWidth, compact = 12.dp, standard = 16.dp, expanded = 24.dp)
     Column(
       modifier = Modifier
