@@ -81,17 +81,8 @@ fun OwnerDashboardTabContent(
       KpiCardData(strings.kpiTotalCustomers, "${kpis.totalCustomers} (${kpis.activeCustomers})", Icons.Outlined.Group, Color(0xFF1677D2), OwnerConsoleTab.CUSTOMERS),
       KpiCardData(strings.kpiActiveRiders, "${kpis.activeRiders} (${kpis.onDutyRiders})", Icons.Outlined.LocalShipping, Color(0xFF00838F), OwnerConsoleTab.RIDERS),
       KpiCardData(strings.kpiTodaysOrders, "${kpis.todayOrders}", Icons.Outlined.Schedule, Color(0xFF1565C0), OwnerConsoleTab.ORDERS),
-      KpiCardData(strings.kpiCompletedDeliveries, "${kpis.completedDeliveries}", Icons.Outlined.CheckCircle, extended.success, OwnerConsoleTab.DELIVERIES),
-      KpiCardData(strings.kpiPendingDeliveries, "${kpis.pendingDeliveries}", Icons.Outlined.PendingActions, Color(0xFFEF6C00), OwnerConsoleTab.DELIVERIES),
-      KpiCardData(strings.kpiFailedDeliveries, "${kpis.failedDeliveries}", Icons.Outlined.ErrorOutline, Color(0xFFC62828), OwnerConsoleTab.DELIVERIES),
-      KpiCardData(strings.kpiDailyCollections, formatBidiPkr(kpis.dailyCollectionsAmount, language), Icons.Outlined.AccountBalanceWallet, extended.success, OwnerConsoleTab.LEDGER),
-      KpiCardData(strings.kpiMonthlyBilling, formatBidiPkr(kpis.monthlyBilledAmount, language), Icons.Outlined.ReceiptLong, Color(0xFF1677D2), OwnerConsoleTab.BILLING),
       KpiCardData(strings.kpiOutstandingAmount, formatBidiPkr(kpis.outstandingAmount, language), Icons.Outlined.AccountBalanceWallet, Color(0xFFD84315), OwnerConsoleTab.LEDGER),
-      KpiCardData(strings.kpiFullBottleStock, "${kpis.fullBottleStock}", Icons.Outlined.Inventory2, Color(0xFF0277BD), OwnerConsoleTab.STOCK),
-      KpiCardData(strings.kpiPendingEmpties, "${kpis.emptyBottlePendingBalance}", Icons.Outlined.WaterDrop, Color(0xFF00695C), OwnerConsoleTab.STOCK),
       KpiCardData(strings.kpiPaymentApprovals, "${kpis.pendingPaymentApprovals}", Icons.Outlined.PendingActions, Color(0xFF6A1B9A), OwnerConsoleTab.APPROVALS),
-      KpiCardData(strings.kpiOpenComplaints, "${kpis.openComplaints}", Icons.Outlined.ReportProblem, Color(0xFFC62828), OwnerConsoleTab.COMPLAINTS),
-      KpiCardData(strings.kpiUrgentRequests, "${kpis.pendingUrgentRequests}", Icons.Outlined.PriorityHigh, Color(0xFFEF6C00), OwnerConsoleTab.COMPLAINTS),
     )
   }
 
