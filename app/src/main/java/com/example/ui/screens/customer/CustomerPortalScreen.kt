@@ -405,7 +405,10 @@ fun CustomerPortalScreen(
               onDismissBanner = ordersViewModel::clearBanner,
               onSubmitOrder = { qty, dateIso, timeSlot, address, note ->
                 val matchedAddress = savedAddresses.firstOrNull {
-                  it.displaySummary().equals(address.trim(), ignoreCase = true)
+                  listOf(it.displaySummary(), it.area)
+                    .filter { part -> part.isNotBlank() }
+                    .joinToString(", ")
+                    .equals(address.trim(), ignoreCase = true)
                 } ?: DeliveryAddressCodec.parseFromCustomerDoc(liveCustomerDoc)
                 ordersViewModel.submitOrder(
                   bottleQuantity = qty,
