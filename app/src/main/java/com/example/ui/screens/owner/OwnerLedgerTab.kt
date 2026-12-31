@@ -53,6 +53,7 @@ import com.example.localization.LocalAppLanguage
 import com.example.localization.formatBidiPkr
 import com.example.models.AuthNoticeKind
 import com.example.models.CustomerProfileDoc
+import com.example.models.CashCollectionDoc
 import com.example.models.DeliveryDoc
 import com.example.models.LedgerEntryDoc
 import com.example.models.MonthlyBillDoc
@@ -72,6 +73,7 @@ fun OwnerLedgerTabContent(
   monthlyBills: List<MonthlyBillDoc> = emptyList(),
   riders: List<RiderProfileDoc> = emptyList(),
   deliveries: List<DeliveryDoc> = emptyList(),
+  cashCollections: List<CashCollectionDoc> = emptyList(),
 ) {
   val extended = AquaFlowThemeTokens.extended
   val language = LocalAppLanguage.current
@@ -93,8 +95,9 @@ fun OwnerLedgerTabContent(
   var toDate by rememberSaveable { mutableStateOf("") }
   var exportStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
 
-  val totalCollections = remember(payments) {
-    payments.filter { it.status.equals("verified", true) || it.status.equals("recorded", true) }.sumOf { it.amount }
+  val totalCollections = remember(payments, cashCollections) {
+    payments.filter { it.status.equals("verified", true) || it.status.equals("recorded", true) }.sumOf { it.amount } +
+      cashCollections.filter { it.cashReceivedFlag && !it.status.equals("flagged", true) }.sumOf { it.amountReceived.coerceAtLeast(0.0) }
   }
   val totalOutstanding = remember(monthlyBills) {
     monthlyBills.sumOf { it.remainingAmount.coerceAtLeast(0.0) }
@@ -141,10 +144,34 @@ fun OwnerLedgerTabContent(
     }
   }
 
+  val filteredCashCollections = remember(
+    cashCollections, query, typeFilter, paidStatusFilter, selectedArea, selectedRiderId, fromDate, toDate, customerMap,
+  ) {
+    cashCollections.filter { collection ->
+      val q = query.trim().lowercase()
+      val matchesQuery = q.isBlank() ||
+        collection.customerDisplayName.lowercase().contains(q) ||
+        collection.customerId.lowercase().contains(q) ||
+        collection.referenceId.lowercase().contains(q) ||
+        collection.note.orEmpty().lowercase().contains(q)
+      val matchesType = typeFilter == "all" || collection.collectionType.equals(typeFilter, true)
+      val matchesArea = selectedArea.isBlank() || customerMap[collection.customerId]?.area?.trim().equals(selectedArea, true)
+      val matchesRider = selectedRiderId.isBlank() || collection.riderId == selectedRiderId
+      val matchesPaid = when (paidStatusFilter) {
+        "paid" -> collection.cashReceivedFlag && collection.amountReceived > 0.0
+        "unpaid" -> !collection.cashReceivedFlag || collection.amountReceived <= 0.0
+        else -> true
+      }
+      val matchesFrom = fromDate.isBlank() || collection.paymentDate >= fromDate.trim()
+      val matchesTo = toDate.isBlank() || collection.paymentDate <= toDate.trim()
+      matchesQuery && matchesType && matchesArea && matchesRider && matchesPaid && matchesFrom && matchesTo
+    }.distinctBy { it.referenceId.ifBlank { it.id } }
+  }
+
   val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
     if (uri != null) {
       val headers = listOf("Date", "Customer", "Area", "Type", "Method", "Status", "Amount (PKR)", "Reference", "Description")
-      val rows = filtered.map { e ->
+      val ledgerRows = filtered.map { e ->
         val d = e.createdAt?.toDate()?.time?.let(::formatDateOnly).orEmpty()
         listOf(
           d,
@@ -158,6 +185,20 @@ fun OwnerLedgerTabContent(
           e.description,
         )
       }
+      val cashRows = filteredCashCollections.map { c ->
+        listOf(
+          c.paymentDate,
+          customerNames[c.customerId] ?: c.customerDisplayName,
+          customerMap[c.customerId]?.area.orEmpty(),
+          c.collectionType,
+          "cash",
+          if (c.cashReceivedFlag) c.status else "not_received",
+          c.amountReceived,
+          c.referenceId,
+          c.note.orEmpty().ifBlank { "Rider delivery cash collection" },
+        )
+      }
+      val rows = ledgerRows + cashRows
       OwnerExportUtils.writeCsvToUri(context, uri, headers, rows)
         .onSuccess { exportStatus = "Excel-compatible CSV exported (${rows.size} rows)." to false }
         .onFailure { exportStatus = (it.localizedMessage ?: "CSV export failed.") to true }
@@ -166,15 +207,19 @@ fun OwnerLedgerTabContent(
 
   val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
     if (uri != null) {
-      val lines = filtered.map { e ->
+      val ledgerLines = filtered.map { e ->
         val d = e.createdAt?.toDate()?.time?.let(::formatDateOnly).orEmpty()
         "$d | ${customerNames[e.customerId] ?: e.customerId} | ${e.entryType} | ${e.status} | PKR ${e.amount} | Ref: ${e.referenceId ?: "-"}"
       }
+      val cashLines = filteredCashCollections.map { c ->
+        "${c.paymentDate} | ${customerNames[c.customerId] ?: c.customerDisplayName} | ${c.collectionType} | ${if (c.cashReceivedFlag) c.status else "not_received"} | PKR ${c.amountReceived} | Ref: ${c.referenceId}"
+      }
+      val lines = ledgerLines + cashLines
       OwnerExportUtils.writePdfToUri(
         context = context,
         uri = uri,
         reportTitle = "AquaFlow Financial Ledger",
-        subtitle = "Entries: ${filtered.size} • Collections: PKR $totalCollections • Outstanding: PKR $totalOutstanding",
+        subtitle = "Entries: ${filtered.size + filteredCashCollections.size} • Collections: PKR $totalCollections • Outstanding: PKR $totalOutstanding",
         sections = listOf("Filtered Ledger Entries" to lines),
       )
         .onSuccess { exportStatus = "PDF ledger exported (${lines.size} rows)." to false }
@@ -369,11 +414,47 @@ fun OwnerLedgerTabContent(
       }
     }
 
-    if (filtered.isEmpty()) {
+    if (filtered.isEmpty() && filteredCashCollections.isEmpty()) {
       item(key = "ledger_empty") {
         AquaEmptyView(title = "No Ledger Entries", subtitle = "Ledger transactions appear automatically as bills and verified payments are posted.")
       }
     } else {
+      items(filteredCashCollections, key = { "cash_${it.id.ifBlank { it.referenceId }}" }) { collection ->
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, extended.subtleBorder),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Text(
+                customerNames[collection.customerId] ?: collection.customerDisplayName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+              )
+              Text(
+                formatBidiPkr(collection.amountReceived, language),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (collection.cashReceivedFlag) extended.success else MaterialTheme.colorScheme.error,
+              )
+            }
+            Text(
+              if (collection.cashReceivedFlag) "Rider cash collection • ${collection.status}"
+              else "Cash not received • ${collection.status}",
+              style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+              listOf(collection.paymentDate, collection.collectionType, "Rider: ${riders.firstOrNull { it.uid == collection.riderId }?.fullName ?: collection.riderId}", "Ref: ${collection.referenceId}")
+                .joinToString(" • "),
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
       items(filtered, key = { it.id.ifBlank { "${it.customerId}_${it.referenceId}" } }) { entry ->
         val area = customerMap[entry.customerId]?.area.orEmpty()
         Surface(
