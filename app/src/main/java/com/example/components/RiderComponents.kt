@@ -38,6 +38,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -302,6 +303,16 @@ fun CompleteDeliveryDialog(
   isPartialMode: Boolean,
   onConfirm: (actualDelivered: Long, emptiesCollected: Long, note: String, photoUri: String?) -> Unit,
   onDismiss: () -> Unit,
+  collectCashAtCompletion: Boolean = false,
+  bottleRateForCollection: Double = 0.0,
+  onConfirmWithCash: ((
+    actualDelivered: Long,
+    emptiesCollected: Long,
+    note: String,
+    photoUri: String?,
+    cashReceived: Boolean,
+    amountReceived: Double,
+  ) -> Unit)? = null,
 ) {
   val extended = AquaFlowThemeTokens.extended
   var deliveredText by rememberSaveable(requestedQuantity, isPartialMode) {
@@ -313,6 +324,14 @@ fun CompleteDeliveryDialog(
   var emptiesText by rememberSaveable { mutableStateOf("0") }
   var noteText by rememberSaveable { mutableStateOf("") }
   var selectedPhotoUri by rememberSaveable { mutableStateOf<String?>(null) }
+  var cashReceived by rememberSaveable(requestedQuantity, isPartialMode) { mutableStateOf(true) }
+  var cashAmountManuallyEdited by rememberSaveable(requestedQuantity, isPartialMode) { mutableStateOf(false) }
+  var cashAmountText by rememberSaveable(requestedQuantity, isPartialMode) {
+    mutableStateOf(
+      ((if (isPartialMode) (requestedQuantity - 1L).coerceAtLeast(1L) else requestedQuantity) * bottleRateForCollection)
+        .let { if (it % 1.0 == 0.0) it.toLong().toString() else String.format(java.util.Locale.US, "%.2f", it) },
+    )
+  }
   var errorText by rememberSaveable { mutableStateOf<String?>(null) }
 
   val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -356,6 +375,12 @@ fun CompleteDeliveryDialog(
           onValueChange = { raw ->
             if (raw.length <= 3 && raw.all { it.isDigit() }) {
               deliveredText = raw
+              if (!cashAmountManuallyEdited) {
+                val qty = raw.toLongOrNull() ?: 0L
+                val due = qty * bottleRateForCollection
+                cashAmountText = if (due % 1.0 == 0.0) due.toLong().toString()
+                else String.format(java.util.Locale.US, "%.2f", due)
+              }
               errorText = null
             }
           },
@@ -400,6 +425,56 @@ fun CompleteDeliveryDialog(
           }
         }
 
+        if (collectCashAtCompletion && bottleRateForCollection > 0.0) {
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+          ) {
+            Column(
+              modifier = Modifier.padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                text = "Cash collection for this delivery",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text = "Amount to collect: PKR ${cashAmountText.ifBlank { "0" }}",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Text("Cash received", style = MaterialTheme.typography.bodyMedium)
+                Switch(
+                  checked = cashReceived,
+                  onCheckedChange = { cashReceived = it },
+                  modifier = Modifier.testTag("delivery_cash_received_switch"),
+                )
+              }
+              if (cashReceived) {
+                AquaTextField(
+                  label = "Amount actually received (PKR)",
+                  value = cashAmountText,
+                  onValueChange = {
+                    cashAmountText = it.filter { ch -> ch.isDigit() || ch == '.' }
+                    cashAmountManuallyEdited = true
+                    errorText = null
+                  },
+                  keyboardType = KeyboardType.Decimal,
+                  testTag = "delivery_cash_amount_input",
+                )
+              }
+            }
+          }
+        }
+
         AquaTextField(
           label = "Optional Delivery Note",
           value = noteText,
@@ -440,7 +515,16 @@ fun CompleteDeliveryDialog(
             emp < 0L || emp > 200L -> errorText = "Enter valid empty bottles collected (0–200)."
             isPartialMode && requestedQuantity > 0L && del >= requestedQuantity ->
               errorText = "Partial delivery must be less than $requestedQuantity bottles."
-            else -> onConfirm(del, emp, noteText.trim(), selectedPhotoUri)
+            else -> {
+              val cashAmount = if (cashReceived) cashAmountText.toDoubleOrNull() else 0.0
+              if (collectCashAtCompletion && cashReceived && (cashAmount == null || cashAmount <= 0.0)) {
+                errorText = "Enter the cash amount received, or switch Cash received off."
+              } else if (onConfirmWithCash != null) {
+                onConfirmWithCash(del, emp, noteText.trim(), selectedPhotoUri, cashReceived, cashAmount ?: 0.0)
+              } else {
+                onConfirm(del, emp, noteText.trim(), selectedPhotoUri)
+              }
+            }
           }
         },
         modifier = Modifier
