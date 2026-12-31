@@ -630,11 +630,13 @@ fun OwnerPaymentsConsoleContent(
               orders = orders,
               deliveries = deliveries,
               riders = riders,
+              customers = customers,
               isProcessing = actionState.isProcessing,
               horizontalPadding = horizontalPadding,
               onAssignOrder = onAssignOrder,
               onUpdateStatus = onUpdateOrderStatus,
               onConfirmOrder = onConfirmOrder,
+              onUpdateRate = onUpdateRate,
             )
             OwnerConsoleTab.DELIVERIES -> OwnerDeliveriesTabContent(
               deliveries = deliveries,
@@ -1869,7 +1871,7 @@ private fun RejectSubmissionDialog(
 }
 
 @Composable
-private fun EditCustomerRateDialog(
+fun EditCustomerRateDialog(
   customer: CustomerProfileDoc,
   onSave: (Double) -> Unit,
   onDismiss: () -> Unit,
