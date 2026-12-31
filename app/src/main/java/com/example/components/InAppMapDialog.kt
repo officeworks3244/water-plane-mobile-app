@@ -353,6 +353,18 @@ fun InAppMapDialog(
 }
 
 private fun buildLeafletHtml(markers: List<MapPinMarker>): String {
+  if (markers.isEmpty()) {
+    return """
+      <!DOCTYPE html>
+      <html>
+      <head><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <style>html,body{height:100%;margin:0;background:#EAF5FF;font-family:sans-serif;color:#35536B}
+        body{display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}</style>
+      </head>
+      <body>Location pin is not available for this address. Please edit the saved address and select a map pin.</body>
+      </html>
+    """.trimIndent()
+  }
   val jsonArray = JSONArray()
   markers.forEach { marker ->
     jsonArray.put(
