@@ -569,6 +569,9 @@ class FirestoreOwnerOperationsRepository(
 
       // Read-only payment snapshot embedded by Owner so Rider sees accurate payable amounts without reading customer docs
       val appliedRate = (custSnap.getDouble("bottleRate") ?: 0.0).coerceAtLeast(0.0)
+      if (appliedRate <= 0.0) {
+        throw IllegalStateException("Set the customer's bottle rate before assigning a rider.")
+      }
       val prevOutstanding = (balanceSnap.getDouble("accountBalance") ?: 0.0).coerceAtLeast(0.0)
       val customerPlan = custSnap.getString("paymentPlan")?.trim()?.lowercase()
       val resolvedPaymentMethod = when (customerPlan) {
