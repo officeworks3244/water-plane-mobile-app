@@ -688,6 +688,7 @@ fun OwnerPaymentsConsoleContent(
               monthlyBills = monthlyBills,
               riders = riders,
               deliveries = deliveries,
+              cashCollections = cashCollections,
             )
             OwnerConsoleTab.HANDOVER -> HandoverTabContent(
               cashCollections = cashCollections,
