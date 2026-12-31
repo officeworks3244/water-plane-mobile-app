@@ -836,22 +836,24 @@ fun AquaFlowNavHost(
                   deliveryNote = note,
                   isPartialMode = isPartial,
                   photoReference = photoUri,
+                  onSuccess = {
+                    if (!delivery.paymentMethod.equals("monthly_bill", ignoreCase = true) &&
+                      delivery.appliedBottleRate > 0.0 &&
+                      !delivery.paymentStatus.equals("paid", ignoreCase = true)
+                    ) {
+                      riderViewModel.submitCashCollection(
+                        item = delivery,
+                        collectionType = CashCollectionType.DAILY_SALE,
+                        cashReceived = cashReceived,
+                        amountReceived = if (cashReceived) cashAmount else 0.0,
+                        paymentDate = PlantTimingPolicy.formatIsoDateKarachi(System.currentTimeMillis()),
+                        note = "Recorded with delivery completion",
+                        referenceId = "cash_del_${delivery.deliveryId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.takeLast(100)}",
+                        paymentMethod = "cash",
+                      )
+                    }
+                  },
                 )
-                if (!delivery.paymentMethod.equals("monthly_bill", ignoreCase = true) &&
-                  delivery.appliedBottleRate > 0.0 &&
-                  !delivery.paymentStatus.equals("paid", ignoreCase = true)
-                ) {
-                  riderViewModel.submitCashCollection(
-                    item = delivery,
-                    collectionType = CashCollectionType.DAILY_SALE,
-                    cashReceived = cashReceived,
-                    amountReceived = if (cashReceived) cashAmount else 0.0,
-                    paymentDate = PlantTimingPolicy.formatIsoDateKarachi(System.currentTimeMillis()),
-                    note = "Recorded with delivery completion",
-                    referenceId = "cash_del_${delivery.deliveryId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.takeLast(100)}",
-                    paymentMethod = "cash",
-                  )
-                }
               },
               onMarkFailed = { reason, otherNote ->
                 riderViewModel.markDeliveryFailed(delivery, reason, otherNote)
