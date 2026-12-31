@@ -316,12 +316,15 @@ fun CustomerPortalScreen(
       onOpenUrgentRequest()
     } else {
       val resolvedTab = NotificationRouter.resolveCustomerTab(targetTab, category)
-      dashboardViewModel.selectTab(resolvedTab)
-      if (resolvedTab == CustomerTab.HISTORY && (catNorm == "complaints" || tabNorm == "complaints")) {
-        dashboardViewModel.highlightComplaint(relatedId)
+      val isComplaintTarget = resolvedTab == CustomerTab.HISTORY &&
+        (catNorm == "complaints" || tabNorm == "complaints")
+      if (resolvedTab == CustomerTab.HISTORY && !isComplaintTarget) {
+        onOpenOrderHistory()
       } else {
-        dashboardViewModel.highlightComplaint(null)
+        dashboardViewModel.selectTab(resolvedTab)
       }
+      if (isComplaintTarget) dashboardViewModel.highlightComplaint(relatedId)
+      else dashboardViewModel.highlightComplaint(null)
     }
   }
 
