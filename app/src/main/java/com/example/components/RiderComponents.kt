@@ -304,7 +304,12 @@ fun CompleteDeliveryDialog(
   onDismiss: () -> Unit,
 ) {
   val extended = AquaFlowThemeTokens.extended
-  var deliveredText by rememberSaveable { mutableStateOf("") } // Never pre-filled equal to requested!
+  var deliveredText by rememberSaveable(requestedQuantity, isPartialMode) {
+    mutableStateOf(
+      if (isPartialMode) (requestedQuantity - 1L).coerceAtLeast(1L).toString()
+      else requestedQuantity.coerceIn(1L, 200L).toString(),
+    )
+  }
   var emptiesText by rememberSaveable { mutableStateOf("0") }
   var noteText by rememberSaveable { mutableStateOf("") }
   var selectedPhotoUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -354,7 +359,7 @@ fun CompleteDeliveryDialog(
               errorText = null
             }
           },
-          placeholder = "Enter exact count",
+          placeholder = requestedQuantity.toString(),
           leadingIcon = Icons.Outlined.WaterDrop,
           keyboardType = KeyboardType.Number,
           testTag = "rider_actual_delivered_input",
