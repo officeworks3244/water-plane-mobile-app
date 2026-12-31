@@ -366,6 +366,15 @@ private fun buildLeafletHtml(markers: List<MapPinMarker>): String {
     )
   }
   val safeMarkersJson = jsonArray.toString().replace("</", "<\\/")
+  val first = markers.first()
+  val delta = 0.015
+  val fallbackBounds = listOf(
+    first.longitude - delta,
+    first.latitude - delta,
+    first.longitude + delta,
+    first.latitude + delta,
+  ).joinToString(",")
+  val fallbackUrl = "https://www.openstreetmap.org/export/embed.html?bbox=$fallbackBounds&layer=mapnik&marker=${first.latitude},${first.longitude}"
 
   return """
     <!DOCTYPE html>
@@ -375,13 +384,14 @@ private fun buildLeafletHtml(markers: List<MapPinMarker>): String {
       <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
       <style>
         html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; background: #EAF5FF; font-family: sans-serif; }
+        #map iframe { width: 100%; height: 100%; border: 0; }
         .leaflet-popup-content { font-size: 13px; line-height: 1.35; }
         .popup-title { font-weight: 700; color: #0B4F8A; margin-bottom: 2px; }
         .popup-sub { color: #3A506B; }
       </style>
     </head>
     <body>
-      <div id="map"></div>
+      <div id="map"><iframe title="Delivery location map" src="$fallbackUrl" loading="eager"></iframe></div>
       <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
       <script>
         (function() {
@@ -395,40 +405,46 @@ private fun buildLeafletHtml(markers: List<MapPinMarker>): String {
           }
           var markersData = $safeMarkersJson;
           var first = markersData[0];
-          var map = L.map('map', { zoomControl: true }).setView([first.lat, first.lng], markersData.length > 1 ? 13 : 16);
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '© OpenStreetMap'
-          }).addTo(map);
-          var bounds = [];
-          markersData.forEach(function(m) {
-            var color = m.isRider ? '#0E9F6E' : '#1677D2';
-            var marker = L.circleMarker([m.lat, m.lng], {
-              radius: 10,
-              fillColor: color,
-              color: '#FFFFFF',
-              weight: 3,
-              opacity: 1,
-              fillOpacity: 0.95
+          var mapContainer = document.getElementById('map');
+          function renderLeaflet() {
+            if (!window.L) return false;
+            mapContainer.innerHTML = '';
+            var map = L.map('map', { zoomControl: true }).setView([first.lat, first.lng], markersData.length > 1 ? 13 : 16);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              maxZoom: 19,
+              attribution: '© OpenStreetMap'
             }).addTo(map);
-            var html = '<div class="popup-title">' + escapeHtml(m.title) + '</div>' +
-                       (m.subtitle ? '<div class="popup-sub">' + escapeHtml(m.subtitle) + '</div>' : '');
-            marker.bindPopup(html);
-            if (markersData.length === 1) {
-              marker.openPopup();
-            }
-            bounds.push([m.lat, m.lng]);
-          });
-          window.recenterMap = function() {
-            if (bounds.length > 1) {
-              map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
-            } else if (bounds.length === 1) {
-              map.setView(bounds[0], 16);
-            }
-          };
-          if (bounds.length > 1) {
-            map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+            var bounds = [];
+            markersData.forEach(function(m) {
+              var color = m.isRider ? '#0E9F6E' : '#1677D2';
+              var marker = L.circleMarker([m.lat, m.lng], {
+                radius: 10,
+                fillColor: color,
+                color: '#FFFFFF',
+                weight: 3,
+                opacity: 1,
+                fillOpacity: 0.95
+              }).addTo(map);
+              var html = '<div class="popup-title">' + escapeHtml(m.title) + '</div>' +
+                         (m.subtitle ? '<div class="popup-sub">' + escapeHtml(m.subtitle) + '</div>' : '');
+              marker.bindPopup(html);
+              if (markersData.length === 1) marker.openPopup();
+              bounds.push([m.lat, m.lng]);
+            });
+            window.recenterMap = function() {
+              if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+              else if (bounds.length === 1) map.setView(bounds[0], 16);
+            };
+            if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+            return true;
           }
+          var attempts = 0;
+          function tryLeaflet() {
+            if (renderLeaflet()) return;
+            if (attempts++ < 8) setTimeout(tryLeaflet, 250);
+            // The OpenStreetMap iframe remains visible when the Leaflet CDN is unavailable.
+          }
+          tryLeaflet();
         })();
       </script>
     </body>
