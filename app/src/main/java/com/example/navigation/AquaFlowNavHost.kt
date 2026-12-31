@@ -36,6 +36,8 @@ import com.example.firebase.PendingNotificationNav
 import com.example.localization.AppLanguageState
 import com.example.localization.LocalAppStrings
 import com.example.models.AccountRole
+import com.example.models.CashCollectionType
+import com.example.models.PlantTimingPolicy
 import com.example.models.UiState
 import com.example.models.UserRole
 import com.example.ui.screens.auth.CustomerLoginScreen
@@ -827,7 +829,7 @@ fun AquaFlowNavHost(
               isBannerError = actionState.isError,
               onDismissBanner = riderViewModel::clearBanner,
               onMarkOutForDelivery = { riderViewModel.markOutForDelivery(delivery) },
-              onCompleteDelivery = { actual, empties, note, photoUri, isPartial ->
+              onCompleteDelivery = { actual, empties, note, photoUri, isPartial, cashReceived, cashAmount ->
                 riderViewModel.completeDelivery(
                   item = delivery,
                   actualFullDelivered = actual,
@@ -836,6 +838,21 @@ fun AquaFlowNavHost(
                   isPartialMode = isPartial,
                   photoReference = photoUri,
                 )
+                if (!delivery.paymentMethod.equals("monthly_bill", ignoreCase = true) &&
+                  delivery.appliedBottleRate > 0.0 &&
+                  !delivery.paymentStatus.equals("paid", ignoreCase = true)
+                ) {
+                  riderViewModel.submitCashCollection(
+                    item = delivery,
+                    collectionType = CashCollectionType.DAILY_SALE,
+                    cashReceived = cashReceived,
+                    amountReceived = if (cashReceived) cashAmount else 0.0,
+                    paymentDate = PlantTimingPolicy.formatIsoDateKarachi(System.currentTimeMillis()),
+                    note = "Recorded with delivery completion",
+                    referenceId = "cash_del_${delivery.deliveryId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.takeLast(100)}",
+                    paymentMethod = "cash",
+                  )
+                }
               },
               onMarkFailed = { reason, otherNote ->
                 riderViewModel.markDeliveryFailed(delivery, reason, otherNote)
