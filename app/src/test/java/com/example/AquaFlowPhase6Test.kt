@@ -217,7 +217,7 @@ class AquaFlowPhase6Test {
           isBannerError = false,
           onDismissBanner = {},
           onMarkOutForDelivery = {},
-          onCompleteDelivery = { del, emp, _, _, isPartial ->
+          onCompleteDelivery = { del, emp, _, _, isPartial, _, _ ->
             capturedDelivered = del
             capturedEmpties = emp
             capturedPartial = isPartial
@@ -261,7 +261,7 @@ class AquaFlowPhase6Test {
           isBannerError = false,
           onDismissBanner = {},
           onMarkOutForDelivery = {},
-          onCompleteDelivery = { _, _, _, _, _ -> },
+          onCompleteDelivery = { _, _, _, _, _, _, _ -> },
           onMarkFailed = { reason, note ->
             failedReason = reason
             failedNote = note
