@@ -520,7 +520,6 @@ class FirestoreOwnerOperationsRepository(
         orderRef,
         mapOf(
           "status" to "confirmed",
-          "appliedBottleRate" to bottleRate,
           "updatedAt" to FieldValue.serverTimestamp(),
         ),
       )
