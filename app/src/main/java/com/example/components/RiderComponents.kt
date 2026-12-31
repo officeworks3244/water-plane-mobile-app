@@ -462,6 +462,7 @@ fun CompleteDeliveryDialog(
                 AquaTextField(
                   label = "Amount actually received (PKR)",
                   value = cashAmountText,
+                  placeholder = "0",
                   onValueChange = {
                     cashAmountText = it.filter { ch -> ch.isDigit() || ch == '.' }
                     cashAmountManuallyEdited = true
