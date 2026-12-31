@@ -917,7 +917,13 @@ service cloud.firestore {
     // RIDER CASH COLLECTIONS (strictly NO bottleRate, bill total, or balances)
     // -------------------------------------------------------------------------
     match /cashCollections/{colId} {
-      allow get: if isSignedIn() && isValidId(colId) && (existing().riderId == request.auth.uid || isOwner());
+      allow get: if isSignedIn() && isValidId(colId) && (
+        isOwner() ||
+        (isRider() && (
+          !exists(/databases/$(database)/documents/cashCollections/$(colId)) ||
+          existing().riderId == request.auth.uid
+        ))
+      );
       allow list: if isSignedIn() && (resource.data.riderId == request.auth.uid || isOwner());
       allow create: if isRider() && isValidId(colId) && isValidCashCollection(incoming(), colId)
         && incoming().riderId == request.auth.uid
