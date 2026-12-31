@@ -216,7 +216,7 @@ fun InAppMapDialog(
                     override fun shouldOverrideUrlLoading(
                       view: WebView?,
                       request: WebResourceRequest?,
-                    ): Boolean = true // Strictly keep navigation inside the app
+                    ): Boolean = request?.isForMainFrame == true // Block external page navigation, allow map tiles, scripts and iframe resources.
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                       super.onPageFinished(view, url)
