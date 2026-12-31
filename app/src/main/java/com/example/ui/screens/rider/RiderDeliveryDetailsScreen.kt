@@ -95,7 +95,7 @@ fun RiderDeliveryDetailsScreen(
   isBannerError: Boolean,
   onDismissBanner: () -> Unit,
   onMarkOutForDelivery: () -> Unit,
-  onCompleteDelivery: (actualDelivered: Long, emptiesCollected: Long, note: String, photoUri: String?, isPartialMode: Boolean) -> Unit,
+  onCompleteDelivery: (actualDelivered: Long, emptiesCollected: Long, note: String, photoUri: String?, isPartialMode: Boolean, cashReceived: Boolean, amountReceived: Double) -> Unit,
   onMarkFailed: (reason: FailedDeliveryReason, otherNote: String) -> Unit,
   onRecordExtraFullBottles: (quantity: Long, note: String, referenceId: String) -> Unit,
   onRecordEmptyReturn: (quantity: Long, note: String, referenceId: String) -> Unit,
@@ -622,9 +622,17 @@ fun RiderDeliveryDetailsScreen(
     CompleteDeliveryDialog(
       requestedQuantity = item.requestedQuantity,
       isPartialMode = completeDialogPartialMode,
+      collectCashAtCompletion = !item.paymentMethod.equals("monthly_bill", ignoreCase = true) &&
+        item.appliedBottleRate > 0.0 &&
+        !item.paymentStatus.equals("paid", ignoreCase = true),
+      bottleRateForCollection = item.appliedBottleRate,
       onConfirm = { del, emp, note, photoUri ->
         showCompleteDialog = false
-        onCompleteDelivery(del, emp, note, photoUri, completeDialogPartialMode)
+        onCompleteDelivery(del, emp, note, photoUri, completeDialogPartialMode, false, 0.0)
+      },
+      onConfirmWithCash = { del, emp, note, photoUri, cashReceived, amountReceived ->
+        showCompleteDialog = false
+        onCompleteDelivery(del, emp, note, photoUri, completeDialogPartialMode, cashReceived, amountReceived)
       },
       onDismiss = { showCompleteDialog = false },
     )
