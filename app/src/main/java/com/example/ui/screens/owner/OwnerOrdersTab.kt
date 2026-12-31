@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.example.components.AquaEmptyView
 import com.example.models.DeliveryDoc
 import com.example.models.OrderDoc
+import com.example.models.CustomerProfileDoc
 import com.example.models.RiderProfileDoc
 import com.example.models.formatDateOnly
 import com.example.ui.theme.AquaFlowThemeTokens
@@ -54,17 +55,20 @@ fun OwnerOrdersTabContent(
   orders: List<OrderDoc>,
   deliveries: List<DeliveryDoc>,
   riders: List<RiderProfileDoc>,
+  customers: List<CustomerProfileDoc> = emptyList(),
   isProcessing: Boolean,
   horizontalPadding: Dp,
   onAssignOrder: (OrderDoc, RiderProfileDoc) -> Unit,
   onUpdateStatus: (String, String) -> Unit,
   onConfirmOrder: (String) -> Unit = { orderId -> onUpdateStatus(orderId, "confirmed") },
+  onUpdateRate: (String, Double) -> Unit = { _, _ -> },
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
   val today = remember { formatDateOnly(System.currentTimeMillis()) }
   var filter by rememberSaveable { mutableStateOf("all") }
   var assignTarget by remember { mutableStateOf<OrderDoc?>(null) }
+  var rateEditTarget by remember { mutableStateOf<CustomerProfileDoc?>(null) }
 
   val riderNames = remember(riders) { riders.associate { it.uid to it.fullName.ifBlank { it.email } } }
   val delByOrder = remember(deliveries) { deliveries.filter { !it.orderId.isNullOrBlank() }.associateBy { it.orderId!! } }
@@ -303,9 +307,14 @@ fun OwnerOrdersTabContent(
                   verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                   if (isPending) {
+                    val customer = customers.firstOrNull { it.uid == order.customerId }
+                    val needsRate = customer == null || customer.bottleRate <= 0.0
                     Button(
-                      onClick = { onConfirmOrder(order.id) },
-                      enabled = !isProcessing,
+                      onClick = {
+                        if (customer != null && needsRate) rateEditTarget = customer
+                        else onConfirmOrder(order.id)
+                      },
+                      enabled = !isProcessing && customer != null,
                       modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("confirm_order_button_${order.id}"),
@@ -318,7 +327,10 @@ fun OwnerOrdersTabContent(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                       }
-                      Text(strings.confirmOrderCta, fontWeight = FontWeight.Bold)
+                      Text(
+                        if (needsRate) "Set Bottle Rate First" else strings.confirmOrderCta,
+                        fontWeight = FontWeight.Bold,
+                      )
                     }
                   }
                   if (canAssign) {
@@ -378,6 +390,16 @@ fun OwnerOrdersTabContent(
         assignTarget = null
         onAssignOrder(order, rider)
       },
+    )
+  }
+  rateEditTarget?.let { customer ->
+    EditCustomerRateDialog(
+      customer = customer,
+      onSave = { rate ->
+        rateEditTarget = null
+        onUpdateRate(customer.uid, rate)
+      },
+      onDismiss = { rateEditTarget = null },
     )
   }
 }
