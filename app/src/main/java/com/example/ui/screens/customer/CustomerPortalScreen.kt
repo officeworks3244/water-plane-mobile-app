@@ -361,7 +361,10 @@ fun CustomerPortalScreen(
       bottomBar = {
         CustomBottomNavigation(
           selectedTab = uiState.selectedTab,
-          onTabSelected = dashboardViewModel::selectTab,
+          onTabSelected = { tab ->
+            if (tab == CustomerTab.HISTORY) onOpenOrderHistory()
+            else dashboardViewModel.selectTab(tab)
+          },
         )
       },
     ) { innerPadding ->
