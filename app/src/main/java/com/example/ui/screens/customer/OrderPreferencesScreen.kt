@@ -180,7 +180,7 @@ fun OrderPreferencesScreen(
               text = if (recurringEnabled) {
                 "Your daily water order sheet will be prepared automatically each night."
               } else {
-                "Paused. You can still place normal 1-hour water orders anytime."
+                "Paused. You can still request urgent water whenever you need it."
               },
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
