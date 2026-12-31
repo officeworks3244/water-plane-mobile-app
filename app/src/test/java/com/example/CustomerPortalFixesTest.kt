@@ -155,10 +155,7 @@ class CustomerPortalFixesTest {
   }
 
   @Test
-  fun customerOrdersHubScreen_preselectsPreferredSlotAndAllowsChange() {
-    var submittedSlot: String? = null
-    var submittedNote: String? = null
-
+  fun customerOrdersHubScreen_showsOnlyRecurringUrgentAndHistoryFlows() {
     val doc = CustomerProfileDoc(
       uid = "cust_ord_1",
       phone = "+92 300 7654321",
@@ -180,10 +177,7 @@ class CustomerPortalFixesTest {
           bannerMessage = null,
           isBannerError = false,
           onDismissBanner = {},
-          onSubmitOrder = { _, _, slot, _, note ->
-            submittedSlot = slot
-            submittedNote = note
-          },
+          onSubmitOrder = { _, _, _, _, _ -> },
           onOpenOrderHistory = {},
           onOpenOrderDetails = {},
           onOpenUrgentRequest = {},
@@ -193,19 +187,14 @@ class CustomerPortalFixesTest {
       }
     }
 
-    composeTestRule.onNodeWithTag("customer_orders_hub_list")
-      .performScrollToNode(hasTestTag("order_note_input"))
-    composeTestRule.onNodeWithText("Call at gate").assertExists()
+    composeTestRule.onNodeWithTag("orders_open_recurring_tile").assertExists()
+    composeTestRule.onNodeWithTag("orders_open_urgent_tile").assertExists()
+    composeTestRule.onNodeWithTag("orders_open_history_tile").assertExists()
+    composeTestRule.onNodeWithTag("orders_submit_button").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("order_note_input").assertDoesNotExist()
     org.junit.Assert.assertTrue(
       composeTestRule.onAllNodesWithTag("slot_option_morning").fetchSemanticsNodes().isEmpty(),
     )
-    composeTestRule.onNodeWithTag("customer_orders_hub_list")
-      .performScrollToNode(hasTestTag("orders_submit_button"))
-    composeTestRule.onNodeWithTag("orders_submit_button").performClick()
-    composeTestRule.waitForIdle()
-
-    assertEquals("", submittedSlot)
-    assertEquals("Call at gate", submittedNote)
   }
 
   @Test
