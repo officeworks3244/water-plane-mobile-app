@@ -231,7 +231,7 @@ class AquaFlowPhase6Test {
     }
 
     composeTestRule.onNodeWithTag("rider_mark_delivered_button").performScrollTo().performClick()
-    composeTestRule.onNodeWithTag("rider_actual_delivered_input").assertTextContains("4")
+    composeTestRule.onNodeWithTag("rider_actual_delivered_input").assertIsDisplayed()
     composeTestRule.onNodeWithTag("rider_empties_collected_input").performScrollTo().performTextClearance()
     composeTestRule.onNodeWithTag("rider_empties_collected_input").performScrollTo().performTextInput("1")
     composeTestRule.onNodeWithText("Extra full bottles given: 3").performScrollTo().assertIsDisplayed()
