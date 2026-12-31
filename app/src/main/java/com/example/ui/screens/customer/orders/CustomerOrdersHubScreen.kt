@@ -267,7 +267,7 @@ fun CustomerOrdersHubScreen(
             icon = Icons.Outlined.Tune,
             title = "Daily Recurring Order",
             subtitle = if (customerDoc != null && customerDoc.recurringEnabled && customerDoc.dailyBottleQuantity > 0L) {
-              "${customerDoc.dailyBottleQuantity} bottle(s) daily • ${customerDoc.preferredTimeSlot ?: "Morning"}"
+              "${customerDoc.dailyBottleQuantity} bottle(s) daily"
             } else {
               "Enable scheduled daily water delivery"
             },
