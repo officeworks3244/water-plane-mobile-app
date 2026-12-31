@@ -308,6 +308,17 @@ fun CustomerOrdersHubScreen(
             onClick = onOpenUrgentRequest,
             testTag = "orders_open_urgent_tile",
           )
+          OrderNavTile(
+            icon = Icons.Outlined.Tune,
+            title = "Daily Recurring Order",
+            subtitle = if (customerDoc != null && customerDoc.recurringEnabled && customerDoc.dailyBottleQuantity > 0L) {
+              "${customerDoc.dailyBottleQuantity} bottle(s) daily • ${customerDoc.preferredTimeSlot ?: "Morning"}"
+            } else {
+              "Enable scheduled daily water delivery"
+            },
+            onClick = onOpenPreferences,
+            testTag = "orders_open_recurring_tile",
+          )
         }
       }
     }

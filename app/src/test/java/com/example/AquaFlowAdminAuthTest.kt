@@ -192,7 +192,7 @@ class AquaFlowAdminAuthTest {
 
   @Test
   fun singlePrimaryOwner_seesAllRequiredTabsIncludingDeliveries_andNoMultiAdminTab() {
-    assertEquals(15, OwnerConsoleTab.entries.size)
+    assertEquals(16, OwnerConsoleTab.entries.size)
     assertTrue(OwnerConsoleTab.entries.contains(OwnerConsoleTab.DELIVERIES))
     assertTrue(OwnerConsoleTab.entries.contains(OwnerConsoleTab.SETTINGS))
 
@@ -220,8 +220,8 @@ class AquaFlowAdminAuthTest {
       }
     }
 
-    composeTestRule.onNodeWithTag("owner_tabs_row").performScrollToNode(hasTestTag("owner_tab_deliveries"))
-    composeTestRule.onNodeWithTag("owner_tab_deliveries").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_floating_bottom_bar").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_bottom_nav_more").assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithTag("owner_tab_admins").fetchSemanticsNodes().size)
   }
 
@@ -753,17 +753,16 @@ class AquaFlowAdminAuthTest {
     composeTestRule.onNodeWithTag("owner_bottom_nav_customers").assertIsDisplayed()
     composeTestRule.onNodeWithTag("owner_bottom_nav_riders").assertIsDisplayed()
     composeTestRule.onNodeWithTag("owner_bottom_nav_dashboard").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("owner_bottom_nav_deliveries").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("owner_bottom_nav_stock").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_bottom_nav_orders").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("owner_bottom_nav_more").assertIsDisplayed()
     composeTestRule.onNodeWithTag("owner_bottom_dot_dashboard").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("owner_tab_dashboard").assertIsSelected()
 
-    // Tapping bottom items updates selectedTab, highlights matching top chip, and moves bottom dot
+    // Tapping bottom items updates selectedTab and moves the active bottom dot
     val syncedTabs = listOf(
       OwnerConsoleTab.CUSTOMERS to "customers",
       OwnerConsoleTab.RIDERS to "riders",
-      OwnerConsoleTab.DELIVERIES to "deliveries",
-      OwnerConsoleTab.STOCK to "stock",
+      OwnerConsoleTab.ORDERS to "orders",
+      OwnerConsoleTab.MORE to "more",
       OwnerConsoleTab.DASHBOARD to "dashboard",
     )
     for ((tab, key) in syncedTabs) {
@@ -771,21 +770,6 @@ class AquaFlowAdminAuthTest {
       composeTestRule.waitForIdle()
       assertEquals(tab, selectedTab)
       composeTestRule.onNodeWithTag("owner_bottom_dot_$key", useUnmergedTree = true).assertIsDisplayed()
-      composeTestRule.onNodeWithTag("owner_tabs_row").performScrollToNode(hasTestTag("owner_tab_$key"))
-      composeTestRule.onNodeWithTag("owner_tab_$key").assertIsSelected()
-    }
-
-    // Tapping Approvals or Rates on the top chip bar selects that chip and clears all bottom dots
-    for (topOnlyTab in listOf(OwnerConsoleTab.APPROVALS, OwnerConsoleTab.RATES)) {
-      val key = topOnlyTab.name.lowercase()
-      composeTestRule.onNodeWithTag("owner_tabs_row").performScrollToNode(hasTestTag("owner_tab_$key"))
-      composeTestRule.onNodeWithTag("owner_tab_$key").performClick()
-      composeTestRule.waitForIdle()
-      assertEquals(topOnlyTab, selectedTab)
-      composeTestRule.onNodeWithTag("owner_tab_$key").assertIsSelected()
-      for (dotKey in listOf("customers", "riders", "dashboard", "deliveries", "stock")) {
-        assertEquals(0, composeTestRule.onAllNodesWithTag("owner_bottom_dot_$dotKey", useUnmergedTree = true).fetchSemanticsNodes().size)
-      }
     }
   }
 

@@ -15,6 +15,7 @@ import {
 } from "./config";
 import {
   createFirestoreMonthlyBillingAdapter,
+  formatDateKarachi,
   getPreviousBillingMonthKarachi,
   isValidBillingMonth,
   runMonthlyBillingCycle,
@@ -174,37 +175,79 @@ export const createRiderAccount = onCall(async (request) => {
 export const generateNextDayOrderSheets = onSchedule(
   { schedule: "0 22 * * *", timeZone: "Asia/Karachi" },
   async () => {
-    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const tomorrow = formatDateKarachi(new Date(Date.now() + 24 * 60 * 60 * 1000));
     const customersSnap = await db.collection("customers")
       .where("accountStatus", "==", "active")
       .get();
 
-    const batch = db.batch();
-    let count = 0;
+    const MAX_WRITES_PER_BATCH = 400;
+    let batch = db.batch();
+    let batchWrites = 0;
+
+    const commitIfNeeded = async (force = false) => {
+      if (batchWrites > 0 && (force || batchWrites >= MAX_WRITES_PER_BATCH)) {
+        await batch.commit();
+        batch = db.batch();
+        batchWrites = 0;
+      }
+    };
+
     for (const doc of customersSnap.docs) {
       const c = doc.data();
+      if (c.recurringEnabled === false) continue;
       if (!c.dailyBottleQuantity || c.dailyBottleQuantity <= 0) continue;
+
       const orderId = `auto_${doc.id}_${tomorrow}`;
       const orderRef = db.collection("orders").doc(orderId);
-      const existing = await orderRef.get();
-      if (existing.exists) continue;
-      batch.set(orderRef, {
-        customerId: doc.id,
-        riderId: c.assignedRiderId || null,
-        bottleQuantity: c.dailyBottleQuantity,
-        timeSlot: c.preferredTimeSlot || "Morning",
-        customerDisplayName: c.fullName || "",
-        deliveryAddress: c.address || "",
-        deliveryArea: c.area || "",
-        deliveryLandmark: c.landmark || "",
-        deliveryDate: tomorrow,
-        status: c.assignedRiderId ? "assigned" : "pending",
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-      count += 1;
+      const existingOrder = await orderRef.get();
+      if (!existingOrder.exists) {
+        batch.set(orderRef, {
+          customerId: doc.id,
+          riderId: c.assignedRiderId || null,
+          bottleQuantity: c.dailyBottleQuantity,
+          timeSlot: c.preferredTimeSlot || "Morning",
+          customerDisplayName: c.fullName || "",
+          deliveryAddress: c.address || "",
+          deliveryArea: c.area || "",
+          deliveryLandmark: c.landmark || "",
+          deliveryDate: tomorrow,
+          status: c.assignedRiderId ? "assigned" : "pending",
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        batchWrites += 1;
+        await commitIfNeeded();
+      }
+
+      if (c.assignedRiderId) {
+        const deliveryId = `del_${orderId}`;
+        const deliveryRef = db.collection("deliveries").doc(deliveryId);
+        const existingDelivery = await deliveryRef.get();
+        if (!existingDelivery.exists) {
+          batch.set(deliveryRef, {
+            customerId: doc.id,
+            riderId: String(c.assignedRiderId),
+            orderId,
+            requestedQuantity: c.dailyBottleQuantity,
+            deliveredQuantity: 0,
+            emptyReturnedQuantity: 0,
+            customerDisplayName: c.fullName || "",
+            deliveryAddress: c.address || "",
+            deliveryArea: c.area || "",
+            deliveryLandmark: c.landmark || "",
+            deliveryDate: tomorrow,
+            timeSlot: c.preferredTimeSlot || "Morning",
+            status: "scheduled",
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          batchWrites += 1;
+          await commitIfNeeded();
+        }
+      }
     }
-    if (count > 0) await batch.commit();
+
+    await commitIfNeeded(true);
   },
 );
 

@@ -38,10 +38,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.components.PrimaryButton
 import com.example.components.formatNotificationCategoryLabel
@@ -262,9 +271,22 @@ fun ComplaintDialog(
   onSubmit: () -> Unit,
   isSubmitting: Boolean = false,
   errorMessage: String? = null,
+  selectedWaterQuality: String = "",
+  selectedBottleCondition: String = "",
+  photoUri: String? = null,
+  onWaterQualityChange: (String) -> Unit = {},
+  onBottleConditionChange: (String) -> Unit = {},
+  onPhotoChange: (String?) -> Unit = {},
 ) {
   val strings = LocalAppStrings.current
   val categories = strings.complaintCategories
+  val waterQualityOptions = listOf("Saaf", "Smell", "Kharab")
+  val bottleConditionOptions = listOf("Saaf", "Leak", "Tooti", "Gandi")
+  val photoPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia(),
+  ) { uri ->
+    onPhotoChange(uri?.toString())
+  }
 
   AlertDialog(
     onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -358,6 +380,123 @@ fun ComplaintDialog(
             .fillMaxWidth()
             .testTag("complaint_message_input"),
         )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+          text = "Water Quality (Optional)",
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          waterQualityOptions.forEach { option ->
+            val selected = selectedWaterQuality == option
+            FilterChip(
+              selected = selected,
+              enabled = !isSubmitting,
+              onClick = { onWaterQualityChange(if (selected) "" else option) },
+              modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("complaint_water_quality_${option.lowercase()}"),
+              label = { Text(option, style = MaterialTheme.typography.labelSmall) },
+              colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+              ),
+            )
+          }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+          text = "Bottle Condition (Optional)",
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          bottleConditionOptions.forEach { option ->
+            val selected = selectedBottleCondition == option
+            FilterChip(
+              selected = selected,
+              enabled = !isSubmitting,
+              onClick = { onBottleConditionChange(if (selected) "" else option) },
+              modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("complaint_bottle_condition_${option.lowercase()}"),
+              label = { Text(option, style = MaterialTheme.typography.labelSmall) },
+              colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+              ),
+            )
+          }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+          text = "Photo Attachment (Optional)",
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        if (!photoUri.isNullOrBlank()) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(140.dp)
+              .clip(RoundedCornerShape(12.dp)),
+          ) {
+            AsyncImage(
+              model = photoUri,
+              contentDescription = "Selected complaint photo",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.matchParentSize(),
+            )
+            Surface(
+              shape = CircleShape,
+              color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+              modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp),
+            ) {
+              IconButton(
+                onClick = { onPhotoChange(null) },
+                enabled = !isSubmitting,
+                modifier = Modifier.testTag("complaint_photo_remove_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Close,
+                  contentDescription = "Remove complaint photo",
+                )
+              }
+            }
+          }
+        } else {
+          OutlinedButton(
+            onClick = {
+              photoPicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+              )
+            },
+            enabled = !isSubmitting,
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .testTag("complaint_add_photo_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.AddPhotoAlternate,
+              contentDescription = "Attach photo",
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Add Photo (Max 5 MB)")
+          }
+        }
       }
     },
     confirmButton = {

@@ -275,6 +275,7 @@ fun OwnerPaymentsConsoleScreen(
     onOpenNotifications = viewModel::openNotifications,
     plantSettings = plantSettings,
     onSavePlantSettings = viewModel::savePlantSettings,
+    onSaveFullPlantSettings = viewModel::saveFullPlantSettings,
     onSignOut = onSignOut,
     modifier = modifier,
   )
@@ -351,6 +352,7 @@ fun OwnerPaymentsConsoleContent(
   onOpenNotifications: () -> Unit = {},
   plantSettings: PlantSettingsDoc? = null,
   onSavePlantSettings: (Boolean, String, String) -> Unit = { _, _, _ -> },
+  onSaveFullPlantSettings: ((PlantSettingsDoc) -> Unit)? = null,
   onSignOut: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -647,6 +649,7 @@ fun OwnerPaymentsConsoleContent(
               horizontalPadding = horizontalPadding,
               onSavePlantStock = onSavePlantStock,
               onRecordRiderStock = onRecordRiderStock,
+              lowStockThreshold = plantSettings?.lowStockThreshold ?: 20L,
             )
             OwnerConsoleTab.APPROVALS -> ApprovalsTabContent(
               submissions = submissions,
@@ -676,6 +679,9 @@ fun OwnerPaymentsConsoleContent(
               payments = payments,
               customers = customers,
               horizontalPadding = horizontalPadding,
+              monthlyBills = monthlyBills,
+              riders = riders,
+              deliveries = deliveries,
             )
             OwnerConsoleTab.HANDOVER -> HandoverTabContent(
               cashCollections = cashCollections,
@@ -706,6 +712,7 @@ fun OwnerPaymentsConsoleContent(
               isProcessing = actionState.isProcessing,
               horizontalPadding = horizontalPadding,
               onSaveSettings = onSavePlantSettings,
+              onSaveFullSettings = onSaveFullPlantSettings,
             )
             OwnerConsoleTab.REPORTS -> OwnerReportsTabContent(
               customers = customers,

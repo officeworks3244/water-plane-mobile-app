@@ -27,6 +27,9 @@ interface PlantSettingsRepository {
     openTime: String,
     closeTime: String,
   ): Result<Unit>
+
+  suspend fun saveFullPlantSettings(settings: PlantSettingsDoc): Result<Unit> =
+    savePlantSettings(settings.isEnabled, settings.openTime, settings.closeTime)
 }
 
 class FirestorePlantSettingsRepository(
@@ -86,6 +89,45 @@ class FirestorePlantSettingsRepository(
       "openTime" to cleanOpen,
       "closeTime" to cleanClose,
       "timezone" to PlantTimingPolicy.PLANT_TIMEZONE_ID,
+      "updatedBy" to uid,
+      "updatedAt" to FieldValue.serverTimestamp(),
+    )
+    db.document(docPath).set(payload, SetOptions.merge()).await()
+    Result.success(Unit)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    handleFirestoreError(e, OperationType.UPDATE, docPath)
+    Result.failure(e)
+  }
+
+  override suspend fun saveFullPlantSettings(settings: PlantSettingsDoc): Result<Unit> = try {
+    val uid = auth.currentUser?.uid
+      ?: return Result.failure(IllegalStateException("Please sign in as Admin to update plant settings."))
+    val cleanOpen = settings.openTime.trim()
+    val cleanClose = settings.closeTime.trim()
+    require(PlantTimingPolicy.isValidTimeString(cleanOpen)) { "Opening time must be in HH:mm format (e.g., 09:00)." }
+    require(PlantTimingPolicy.isValidTimeString(cleanClose)) { "Closing time must be in HH:mm format (e.g., 21:00)." }
+    val cleanAreas = settings.serviceAreas
+      .map { it.trim().take(60) }
+      .filter { it.isNotEmpty() }
+      .distinct()
+      .take(40)
+    val payload = hashMapOf<String, Any>(
+      "isEnabled" to settings.isEnabled,
+      "openTime" to cleanOpen,
+      "closeTime" to cleanClose,
+      "timezone" to PlantTimingPolicy.PLANT_TIMEZONE_ID,
+      "plantName" to settings.plantName.trim().ifBlank { "The Mineral Water Shop" }.take(80),
+      "defaultBottleRate" to settings.defaultBottleRate.coerceIn(0.0, 10000.0),
+      "lowStockThreshold" to settings.lowStockThreshold.coerceIn(1L, 1000L),
+      "deliveryWindowMinutes" to settings.deliveryWindowMinutes.coerceIn(15L, 240L),
+      "easypaisaNumber" to settings.easypaisaNumber.trim().take(32),
+      "easypaisaTitle" to settings.easypaisaTitle.trim().take(80),
+      "jazzcashNumber" to settings.jazzcashNumber.trim().take(32),
+      "jazzcashTitle" to settings.jazzcashTitle.trim().take(80),
+      "serviceAreas" to cleanAreas,
+      "notificationsEnabled" to settings.notificationsEnabled,
       "updatedBy" to uid,
       "updatedAt" to FieldValue.serverTimestamp(),
     )

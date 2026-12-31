@@ -51,6 +51,7 @@ fun CustomerLoginScreen(
   modifier: Modifier = Modifier,
   onGoogleSignIn: (() -> Unit)? = null,
   onBeforeEmailSignIn: (() -> Unit)? = null,
+  onLogoSecretTap: (() -> Unit)? = null,
   isGoogleSignInLoading: Boolean = false,
   isHydratingSession: Boolean = false,
   authErrorMessage: String? = null,
@@ -88,6 +89,7 @@ fun CustomerLoginScreen(
       viewModel.onSubmit(onValidatedBeforeSignIn = onBeforeEmailSignIn)
     },
     onGoogleSignIn = onGoogleSignIn,
+    onLogoSecretTap = onLogoSecretTap,
     isGoogleSignInLoading = isGoogleSignInLoading,
     showLogoLoader = uiState.isSubmitting || isGoogleSignInLoading || isHydratingSession,
     showAuthInfoBanner = false,

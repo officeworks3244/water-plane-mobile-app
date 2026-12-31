@@ -18,9 +18,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Icon
@@ -63,6 +65,10 @@ fun CustomerHomeDashboardContent(
   activeOrder: OrderListItem? = null,
   onOpenOrderDetails: (OrderListItem) -> Unit = {},
   onOpenUrgentRequest: () -> Unit = {},
+  recurringQuantity: Long? = null,
+  recurringSlot: String? = null,
+  recurringEnabled: Boolean = true,
+  onOpenPreferences: () -> Unit = {},
 ) {
   val extended = AquaFlowThemeTokens.extended
   val strings = LocalAppStrings.current
@@ -116,6 +122,64 @@ fun CustomerHomeDashboardContent(
           modifier = Modifier.weight(0.68f),
           testTag = "home_urgent_water_button",
         )
+      }
+    }
+
+    // Daily Recurring Order summary card
+    if (recurringQuantity != null && recurringQuantity > 0L) {
+      item {
+        Surface(
+          onClick = onOpenPreferences,
+          shape = RoundedCornerShape(18.dp),
+          color = if (recurringEnabled) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+          } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+          },
+          border = BorderStroke(
+            1.dp,
+            if (recurringEnabled) {
+              MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+            } else {
+              MaterialTheme.colorScheme.outlineVariant
+            },
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_recurring_order_card"),
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Repeat,
+              contentDescription = "Daily Recurring Order",
+              tint = if (recurringEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = if (recurringEnabled) "Daily Recurring Order • Active" else "Daily Recurring Order • Paused",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text = "$recurringQuantity bottle(s) daily • ${recurringSlot?.takeIf { it.isNotBlank() } ?: "Morning"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Icon(
+              imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+              contentDescription = "Manage recurring order",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
       }
     }
 

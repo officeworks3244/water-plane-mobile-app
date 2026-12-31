@@ -42,6 +42,7 @@ fun RiderLoginScreen(
   modifier: Modifier = Modifier,
   onGoogleSignIn: (() -> Unit)? = null,
   onBeforeEmailSignIn: (() -> Unit)? = null,
+  onLogoSecretTap: (() -> Unit)? = null,
   isGoogleSignInLoading: Boolean = false,
   isHydratingSession: Boolean = false,
   authErrorMessage: String? = null,
@@ -82,9 +83,10 @@ fun RiderLoginScreen(
       focusManager.clearFocus()
       viewModel.onSubmit(onValidatedBeforeSignIn = onBeforeEmailSignIn)
     },
-    onGoogleSignIn = onGoogleSignIn,
-    isGoogleSignInLoading = isGoogleSignInLoading,
-    showLogoLoader = uiState.isSubmitting || isGoogleSignInLoading || isHydratingSession,
+    onGoogleSignIn = null, // Riders must strictly sign in with Admin-issued credentials only
+    onLogoSecretTap = onLogoSecretTap,
+    isGoogleSignInLoading = false,
+    showLogoLoader = uiState.isSubmitting || isHydratingSession,
     showAuthInfoBanner = false,
     authErrorMessage = authErrorMessage,
     modifier = modifier,

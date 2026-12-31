@@ -27,5 +27,23 @@ service firebase.storage {
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
     }
+
+    match /complaintPhotos/{customerUid}/{allPaths=**} {
+      allow read: if isSignedIn() && (request.auth.uid == customerUid || isVerifiedOwner());
+      allow write: if isSignedIn()
+        && request.auth.uid == customerUid
+        && request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /deliveryPhotos/{riderUid}/{allPaths=**} {
+      allow read: if isSignedIn() && (request.auth.uid == riderUid || isVerifiedOwner());
+      allow write: if isSignedIn()
+        && request.auth.uid == riderUid
+        && request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
   }
 }

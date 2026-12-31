@@ -27,6 +27,13 @@ interface CustomerDashboardRepository {
   fun observeComplaints(customerId: String): Flow<List<ComplaintDoc>>
   fun observeBottleExchangeTransactions(customerId: String): Flow<List<BottleExchangeTransactionDoc>>
   suspend fun submitComplaint(category: String, message: String): Result<String>
+  suspend fun submitComplaintDetailed(
+    category: String,
+    message: String,
+    waterQuality: String? = null,
+    bottleCondition: String? = null,
+    photoUrl: String? = null,
+  ): Result<String> = submitComplaint(category, message)
   suspend fun markNotificationRead(notificationId: String): Result<Unit>
   suspend fun markAllNotificationsRead(userId: String, notificationIds: List<String>): Result<Unit> =
     Result.success(Unit)
@@ -94,15 +101,27 @@ class FirestoreCustomerDashboardRepository(
       }
 
   override suspend fun submitComplaint(category: String, message: String): Result<String> =
+    submitComplaintDetailed(category, message, null, null, null)
+
+  override suspend fun submitComplaintDetailed(
+    category: String,
+    message: String,
+    waterQuality: String?,
+    bottleCondition: String?,
+    photoUrl: String?,
+  ): Result<String> =
     try {
       val uid = requireUserId()
       val cleanCategory = category.trim().take(60)
       val cleanMessage = message.trim().take(1000)
+      val cleanQuality = waterQuality?.trim()?.take(40)?.ifBlank { null }
+      val cleanCondition = bottleCondition?.trim()?.take(40)?.ifBlank { null }
+      val cleanPhotoUrl = photoUrl?.trim()?.take(1000)?.ifBlank { null }
       require(cleanCategory.isNotEmpty()) { "Please select an issue category." }
       require(cleanMessage.isNotEmpty()) { "Please describe your complaint before submitting." }
 
       val docRef = db.collection(FirestoreCollections.COMPLAINTS).document()
-      val payload = mapOf(
+      val payload = mutableMapOf<String, Any>(
         "customerId" to uid,
         "category" to cleanCategory,
         "message" to cleanMessage,
@@ -110,6 +129,9 @@ class FirestoreCustomerDashboardRepository(
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
       )
+      cleanQuality?.let { payload["waterQuality"] = it }
+      cleanCondition?.let { payload["bottleCondition"] = it }
+      cleanPhotoUrl?.let { payload["photoUrl"] = it }
       docRef.set(payload).await()
       Result.success(docRef.id)
     } catch (e: CancellationException) {

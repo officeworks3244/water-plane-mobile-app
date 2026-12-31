@@ -488,6 +488,43 @@ class OwnerPaymentsViewModel(
     }
   }
 
+  fun saveFullPlantSettings(settings: PlantSettingsDoc) {
+    val repo = plantSettingsRepo ?: run {
+      _actionState.update {
+        OwnerActionState(bannerMessage = "Plant settings service is unavailable.", isError = true)
+      }
+      return
+    }
+    if (_actionState.value.isProcessing) return
+    if (!isOwnerAuthorized()) {
+      _actionState.update {
+        OwnerActionState(bannerMessage = "Owner authorization is required to update plant settings.", isError = true)
+      }
+      return
+    }
+    _actionState.update { OwnerActionState(isProcessing = true) }
+    viewModelScope.launch {
+      repo.saveFullPlantSettings(settings)
+        .onSuccess {
+          val stateWord = if (settings.isEnabled) "open schedule active" else "temporarily paused"
+          _actionState.update {
+            OwnerActionState(
+              bannerMessage = "Plant settings saved (${settings.openTime} – ${settings.closeTime} PKT, $stateWord).",
+              isError = false,
+            )
+          }
+        }
+        .onFailure { err ->
+          _actionState.update {
+            OwnerActionState(
+              bannerMessage = err.localizedMessage ?: "Failed to save plant settings.",
+              isError = true,
+            )
+          }
+        }
+    }
+  }
+
   class Factory(
     private val appContext: Context,
     private val currentUid: String = "",

@@ -12,10 +12,13 @@ import com.example.models.CustomerTab
 import com.example.models.DeliveryDoc
 import com.example.models.HistoryFilter
 import com.example.models.NotificationDoc
+import android.net.Uri
 import com.example.models.PaymentDoc
 import com.example.models.UiState
 import com.example.repositories.CustomerDashboardRepository
 import com.example.repositories.FirestoreCustomerDashboardRepository
+import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 data class CustomerDashboardUiState(
   val selectedTab: CustomerTab = CustomerTab.HOME,
@@ -33,6 +37,9 @@ data class CustomerDashboardUiState(
   val showNotificationsSheet: Boolean = false,
   val showComplaintDialog: Boolean = false,
   val complaintCategory: String = "",
+  val complaintWaterQuality: String = "",
+  val complaintBottleCondition: String = "",
+  val complaintPhotoUri: String? = null,
   val complaintMessage: String = "",
   val isSubmittingComplaint: Boolean = false,
   val complaintError: String? = null,
@@ -44,6 +51,7 @@ data class CustomerDashboardUiState(
 class CustomerDashboardViewModel(
   private val uid: String,
   private val repository: CustomerDashboardRepository,
+  private val appContext: Context? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(CustomerDashboardUiState())
@@ -174,6 +182,18 @@ class CustomerDashboardViewModel(
     _uiState.update { it.copy(complaintCategory = category, complaintError = null) }
   }
 
+  fun onComplaintWaterQualityChange(quality: String) {
+    _uiState.update { it.copy(complaintWaterQuality = quality, complaintError = null) }
+  }
+
+  fun onComplaintBottleConditionChange(condition: String) {
+    _uiState.update { it.copy(complaintBottleCondition = condition, complaintError = null) }
+  }
+
+  fun onComplaintPhotoChange(uri: String?) {
+    _uiState.update { it.copy(complaintPhotoUri = uri, complaintError = null) }
+  }
+
   fun onComplaintMessageChange(message: String) {
     _uiState.update { it.copy(complaintMessage = message, complaintError = null) }
   }
@@ -193,12 +213,59 @@ class CustomerDashboardViewModel(
     }
     _uiState.update { it.copy(isSubmittingComplaint = true, complaintError = null) }
     viewModelScope.launch {
-      val result = repository.submitComplaint(cleanCategory, cleanMessage)
+      val uploadedPhotoUrl = try {
+        val rawUri = state.complaintPhotoUri?.trim().orEmpty()
+        if (rawUri.isBlank()) null
+        else if (rawUri.startsWith("https://")) rawUri
+        else {
+          val ctx = appContext
+            ?: throw IllegalStateException("Photo upload is unavailable right now.")
+          val photoUri = Uri.parse(rawUri)
+          val contentType = ctx.contentResolver.getType(photoUri)?.trim().orEmpty()
+            .ifEmpty { "image/jpeg" }
+          if (!contentType.startsWith("image/")) {
+            throw IllegalArgumentException("Complaint photo must be an image file.")
+          }
+          val fileSizeBytes = runCatching {
+            ctx.contentResolver.openAssetFileDescriptor(photoUri, "r")?.use { it.length }
+          }.getOrNull() ?: -1L
+          if (fileSizeBytes >= 5L * 1024L * 1024L) {
+            throw IllegalArgumentException("Complaint photo must be smaller than 5 MB.")
+          }
+          val metadata = StorageMetadata.Builder()
+            .setContentType(contentType)
+            .build()
+          val photoRef = FirebaseStorage.getInstance().reference
+            .child("complaintPhotos/$uid/cmp_${System.currentTimeMillis()}.jpg")
+          photoRef.putFile(photoUri, metadata).await()
+          photoRef.downloadUrl.await().toString()
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        _uiState.update {
+          it.copy(
+            isSubmittingComplaint = false,
+            complaintError = e.localizedMessage ?: "Could not upload complaint photo. Please retry.",
+          )
+        }
+        return@launch
+      }
+      val result = repository.submitComplaintDetailed(
+        category = cleanCategory,
+        message = cleanMessage,
+        waterQuality = state.complaintWaterQuality.ifBlank { null },
+        bottleCondition = state.complaintBottleCondition.ifBlank { null },
+        photoUrl = uploadedPhotoUrl,
+      )
       result.onSuccess {
         _uiState.update {
           it.copy(
             showComplaintDialog = false,
             complaintMessage = "",
+            complaintWaterQuality = "",
+            complaintBottleCondition = "",
+            complaintPhotoUri = null,
             isSubmittingComplaint = false,
             complaintError = null,
             statusMessage = successFeedback,
@@ -231,6 +298,7 @@ class CustomerDashboardViewModel(
       return CustomerDashboardViewModel(
         uid = uid,
         repository = FirestoreCustomerDashboardRepository(db, auth),
+        appContext = appContext.applicationContext,
       ) as T
     }
   }

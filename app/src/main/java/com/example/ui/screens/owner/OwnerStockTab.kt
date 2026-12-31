@@ -37,7 +37,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.components.AquaEmptyView
+import com.example.components.AquaNoticeBanner
 import com.example.components.AquaPrimaryButton
+import com.example.models.AuthNoticeKind
 import com.example.models.BottleBalanceDoc
 import com.example.models.CustomerProfileDoc
 import com.example.models.DailyStockRecordDoc
@@ -60,10 +62,18 @@ fun OwnerStockTabContent(
   horizontalPadding: Dp,
   onSavePlantStock: (date: String, filled: Long, empty: Long, damaged: Long) -> Unit,
   onRecordRiderStock: (riderId: String, loaded: Long, returned: Long?) -> Unit,
+  lowStockThreshold: Long = 20L,
 ) {
   val extended = AquaFlowThemeTokens.extended
   val customerNames = remember(customers) { customers.associate { it.uid to it.fullName.ifBlank { it.email } } }
   val latest = stockRecords.maxByOrNull { it.recordDate }
+  val isLowStock = latest != null && latest.filledBottles <= lowStockThreshold.coerceAtLeast(1L)
+  val discrepancyRiders = remember(riders, deliveries, dutyRecords) {
+    riders.count { r ->
+      val latestDuty = dutyRecords.filter { it.riderId == r.uid }.maxByOrNull { it.dutyDate }
+      !OwnerCalculations.computeRiderStockReconciliation(r, deliveries, latestDuty).isBalanced
+    }
+  }
   var showPlantDialog by remember { mutableStateOf(false) }
   var riderStockTarget by remember { mutableStateOf<RiderProfileDoc?>(null) }
 
@@ -87,6 +97,22 @@ fun OwnerStockTabContent(
           Text("No daily plant stock record yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
           Text("Latest (${latest.recordDate}): Filled ${latest.filledBottles} • Empty ${latest.emptyBottles} • Damaged ${latest.damagedBottles}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        }
+        if (isLowStock && latest != null) {
+          AquaNoticeBanner(
+            kind = AuthNoticeKind.WARNING,
+            title = "Low Stock Shortage Alert",
+            message = "Filled bottle stock (${latest.filledBottles}) is at or below the alert threshold ($lowStockThreshold). Refill production soon.",
+            testTag = "owner_low_stock_alert_banner",
+          )
+        }
+        if (discrepancyRiders > 0) {
+          AquaNoticeBanner(
+            kind = AuthNoticeKind.ERROR,
+            title = "Rider Stock Discrepancy Warning",
+            message = "$discrepancyRiders rider(s) have a mismatch between loaded, delivered, and returned bottles.",
+            testTag = "owner_rider_discrepancy_alert_banner",
+          )
         }
       }
     }

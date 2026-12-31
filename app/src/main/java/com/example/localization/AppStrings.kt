@@ -1608,10 +1608,9 @@ fun AppStrings.riderFilterLabel(filter: RiderDeliveryFilter): String = when (fil
 }
 
 fun AppStrings.failedReasonLabel(reason: FailedDeliveryReason): String = when (reason) {
-  FailedDeliveryReason.CUSTOMER_NOT_AVAILABLE -> failedReasonNotAvailable
-  FailedDeliveryReason.ADDRESS_NOT_FOUND -> failedReasonAddressNotFound
-  FailedDeliveryReason.CUSTOMER_REFUSED -> failedReasonRefused
-  FailedDeliveryReason.OTHER -> failedReasonOther
+  FailedDeliveryReason.DOOR_LOCKED -> failedReasonNotAvailable
+  FailedDeliveryReason.NO_ONE_OPENING -> failedReasonAddressNotFound
+  FailedDeliveryReason.NO_NEED_TODAY -> failedReasonRefused
 }
 
 fun AppStrings.ownerTabLabel(tab: OwnerConsoleTab): String = when (tab) {

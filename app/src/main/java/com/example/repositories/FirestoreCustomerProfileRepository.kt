@@ -276,6 +276,7 @@ class FirestoreCustomerProfileRepository(
     dailyBottleQuantity: Long,
     preferredTimeSlot: String,
     defaultDeliveryInstructions: String = "",
+    recurringEnabled: Boolean = true,
   ): Result<Unit> {
     var path = FirestoreCollections.CUSTOMERS
     return try {
@@ -288,6 +289,7 @@ class FirestoreCustomerProfileRepository(
       val updates = mutableMapOf<String, Any>(
         "paymentPlan" to cleanPlan,
         "dailyBottleQuantity" to cleanQty,
+        "recurringEnabled" to recurringEnabled,
         "preferredTimeSlot" to cleanSlot,
         "defaultDeliveryInstructions" to cleanInstructions,
         "updatedAt" to FieldValue.serverTimestamp(),

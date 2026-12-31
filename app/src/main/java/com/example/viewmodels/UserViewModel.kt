@@ -270,6 +270,7 @@ class UserViewModel(
     dailyBottleQuantity: Int,
     preferredTimeSlot: DeliveryTimeSlot,
     defaultDeliveryInstructions: String = "",
+    recurringEnabled: Boolean = true,
   ) {
     if (dailyBottleQuantity < 1 || dailyBottleQuantity > 200) {
       _actionState.update {
@@ -289,6 +290,7 @@ class UserViewModel(
         dailyBottleQuantity = dailyBottleQuantity.toLong(),
         preferredTimeSlot = preferredTimeSlot.label,
         defaultDeliveryInstructions = defaultDeliveryInstructions,
+        recurringEnabled = recurringEnabled,
       )
       if (res.isSuccess) {
         _actionState.update {

@@ -223,6 +223,10 @@ fun AquaFlowNavHost(
         isGoogleSignInLoading = authState.isAuthenticating,
         isHydratingSession = isHydratingOnLogin,
         authErrorMessage = authErrorText,
+        onLogoSecretTap = {
+          authViewModel?.clearMessages()
+          navController.navigate(NavRoutes.ROUTE_OWNER_LOGIN) { launchSingleTop = true }
+        },
         onNavigateToRegister = {
           authViewModel?.clearMessages()
           navController.navigate(NavRoutes.ROUTE_CUSTOMER_REGISTRATION) {
@@ -262,13 +266,15 @@ fun AquaFlowNavHost(
           authViewModel?.clearMessages()
           navController.popBackStack(NavRoutes.ROUTE_ROLE_SELECTION, inclusive = false)
         },
-        onGoogleSignIn = authViewModel?.let { vm ->
-          { vm.signInWithGoogle(context, expectedRole = UserRole.RIDER) }
+        onGoogleSignIn = null, // Riders use Admin-issued credentials only
+        onLogoSecretTap = {
+          authViewModel?.clearMessages()
+          navController.navigate(NavRoutes.ROUTE_OWNER_LOGIN) { launchSingleTop = true }
         },
         onBeforeEmailSignIn = {
           authViewModel?.setPendingLoginPortal(UserRole.RIDER)
         },
-        isGoogleSignInLoading = authState.isAuthenticating,
+        isGoogleSignInLoading = false,
         isHydratingSession = isHydratingOnLogin,
         authErrorMessage = authErrorText,
       )
@@ -544,6 +550,9 @@ fun AquaFlowNavHost(
               },
               onSavePreferencesWithInstructions = { plan, qty, slot, instructions ->
                 userViewModel.updateOrderPreferences(plan, qty, slot, instructions)
+              },
+              onSaveFullPreferences = { plan, qty, slot, instructions, recurringEnabled ->
+                userViewModel.updateOrderPreferences(plan, qty, slot, instructions, recurringEnabled)
               },
               onManageAddresses = {
                 navController.navigate(NavRoutes.ROUTE_CUSTOMER_ADDRESSES) {

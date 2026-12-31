@@ -671,9 +671,9 @@ object RomanUrduStrings : AppStrings {
 
   override val failedDialogTitle = "Delivery Nakaam Darj Karein"
   override val failedDialogBody = "Delivery na hone ki wajah chunein:"
-  override val failedReasonNotAvailable = "Customer Mojood Nahi Tha"
-  override val failedReasonAddressNotFound = "Pata Nahi Mila"
-  override val failedReasonRefused = "Customer Ne Inkar Kiya"
+  override val failedReasonNotAvailable = "Darwaza Band Hai (Door is Locked)"
+  override val failedReasonAddressNotFound = "Koi Khol Nahi Raha (No One is Opening)"
+  override val failedReasonRefused = "Aaj Pani Ki Zaroorat Nahi (No Need Today)"
   override val failedReasonOther = "Deegar"
   override val failedOtherLabel = "Deegar Wajah Ki Tafseel"
   override val failedOtherPlaceholder = "Mukhtasar wajah likhein…"

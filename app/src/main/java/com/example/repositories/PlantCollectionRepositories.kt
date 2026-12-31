@@ -49,6 +49,13 @@ interface BottleBalancesRepository {
 interface ComplaintsRepository {
   fun observeCustomerComplaints(customerId: String): Flow<List<ComplaintDoc>>
   suspend fun submitComplaint(category: String, message: String): Result<Unit>
+  suspend fun submitComplaintDetailed(
+    category: String,
+    message: String,
+    waterQuality: String? = null,
+    bottleCondition: String? = null,
+    photoUrl: String? = null,
+  ): Result<Unit> = submitComplaint(category, message)
 }
 
 interface UrgentRequestsRepository {
@@ -133,6 +140,15 @@ class FirestorePlantOperationsRepository(
       .map { it.toObjects(ComplaintDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
 
   override suspend fun submitComplaint(category: String, message: String): Result<Unit> =
+    submitComplaintDetailed(category, message, null, null, null)
+
+  override suspend fun submitComplaintDetailed(
+    category: String,
+    message: String,
+    waterQuality: String?,
+    bottleCondition: String?,
+    photoUrl: String?,
+  ): Result<Unit> =
     try {
       val uid = requireUserId()
       val cleanCategory = category.trim().take(60)
@@ -140,7 +156,7 @@ class FirestorePlantOperationsRepository(
       require(cleanCategory.isNotEmpty() && cleanMessage.isNotEmpty()) {
         "Category and complaint message are required."
       }
-      val payload = mapOf(
+      val payload = mutableMapOf<String, Any>(
         "customerId" to uid,
         "category" to cleanCategory,
         "message" to cleanMessage,
@@ -148,6 +164,9 @@ class FirestorePlantOperationsRepository(
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
       )
+      waterQuality?.trim()?.take(40)?.ifBlank { null }?.let { payload["waterQuality"] = it }
+      bottleCondition?.trim()?.take(40)?.ifBlank { null }?.let { payload["bottleCondition"] = it }
+      photoUrl?.trim()?.take(1000)?.ifBlank { null }?.let { payload["photoUrl"] = it }
       db.collection(FirestoreCollections.COMPLAINTS).document().set(payload).await()
       Result.success(Unit)
     } catch (e: CancellationException) {

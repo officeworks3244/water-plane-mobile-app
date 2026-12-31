@@ -388,6 +388,10 @@ fun CustomerPortalScreen(
               activeOrder = activeOrder,
               onOpenOrderDetails = onOpenOrderDetails,
               onOpenUrgentRequest = onOpenUrgentRequest,
+              recurringQuantity = liveCustomerDoc?.dailyBottleQuantity,
+              recurringSlot = liveCustomerDoc?.preferredTimeSlot,
+              recurringEnabled = liveCustomerDoc?.recurringEnabled ?: true,
+              onOpenPreferences = onOrderPreferences,
             )
             CustomerTab.ORDERS -> CustomerOrdersHubScreen(
               isAuthenticated = true,
@@ -480,6 +484,12 @@ fun CustomerPortalScreen(
       message = uiState.complaintMessage,
       isSubmitting = uiState.isSubmittingComplaint,
       errorMessage = uiState.complaintError,
+      selectedWaterQuality = uiState.complaintWaterQuality,
+      selectedBottleCondition = uiState.complaintBottleCondition,
+      photoUri = uiState.complaintPhotoUri,
+      onWaterQualityChange = dashboardViewModel::onComplaintWaterQualityChange,
+      onBottleConditionChange = dashboardViewModel::onComplaintBottleConditionChange,
+      onPhotoChange = dashboardViewModel::onComplaintPhotoChange,
       onCategoryChange = dashboardViewModel::onComplaintCategoryChange,
       onMessageChange = dashboardViewModel::onComplaintMessageChange,
       onDismiss = dashboardViewModel::closeComplaintDialog,

@@ -692,9 +692,9 @@ object EnglishStrings : AppStrings {
 
   override val failedDialogTitle = "Mark Delivery Failed"
   override val failedDialogBody = "Select the reason this delivery could not be completed:"
-  override val failedReasonNotAvailable = "Customer Not Available"
-  override val failedReasonAddressNotFound = "Address Not Found"
-  override val failedReasonRefused = "Customer Refused"
+  override val failedReasonNotAvailable = "Door is Locked"
+  override val failedReasonAddressNotFound = "No One is Opening"
+  override val failedReasonRefused = "No Need of Water Today"
   override val failedReasonOther = "Other"
   override val failedOtherLabel = "Other Reason Details"
   override val failedOtherPlaceholder = "Describe the issue briefly…"

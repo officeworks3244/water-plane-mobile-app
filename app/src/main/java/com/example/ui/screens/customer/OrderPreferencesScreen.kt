@@ -5,9 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -20,11 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Notes
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,6 +81,7 @@ fun OrderPreferencesScreen(
   modifier: Modifier = Modifier,
   onManageAddresses: (() -> Unit)? = null,
   onSavePreferencesWithInstructions: ((PaymentPlan, Int, DeliveryTimeSlot, String) -> Unit)? = null,
+  onSaveFullPreferences: ((PaymentPlan, Int, DeliveryTimeSlot, String, Boolean) -> Unit)? = null,
 ) {
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
@@ -83,6 +89,9 @@ fun OrderPreferencesScreen(
 
   BackHandler { onBack() }
 
+  var recurringEnabled by rememberSaveable(customerDoc.uid, customerDoc.recurringEnabled) {
+    mutableStateOf(customerDoc.recurringEnabled)
+  }
   var selectedPlan by rememberSaveable(customerDoc.uid) {
     mutableStateOf(if (customerDoc.paymentPlan.lowercase() == "daily") PaymentPlan.DAILY else PaymentPlan.MONTHLY)
   }
@@ -107,10 +116,13 @@ fun OrderPreferencesScreen(
     if (qtyErr == null) {
       val qty = quantityText.trim().toInt()
       val cleanNote = instructionsPreview.trim().take(180)
-      if (onSavePreferencesWithInstructions != null) {
-        onSavePreferencesWithInstructions(selectedPlan, qty, selectedSlot, cleanNote)
-      } else {
-        onSavePreferences(selectedPlan, qty, selectedSlot)
+      when {
+        onSaveFullPreferences != null ->
+          onSaveFullPreferences(selectedPlan, qty, selectedSlot, cleanNote, recurringEnabled)
+        onSavePreferencesWithInstructions != null ->
+          onSavePreferencesWithInstructions(selectedPlan, qty, selectedSlot, cleanNote)
+        else ->
+          onSavePreferences(selectedPlan, qty, selectedSlot)
       }
     }
   }
@@ -149,6 +161,39 @@ fun OrderPreferencesScreen(
           isError = isActionError,
           onDismiss = onDismissMessage,
         )
+      }
+
+      SectionCard(
+        title = "Daily Recurring Delivery",
+        icon = Icons.Outlined.Repeat,
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+              text = if (recurringEnabled) "Automatic daily schedule Active" else "Automatic daily schedule Paused",
+              style = MaterialTheme.typography.titleSmall,
+              color = if (recurringEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = if (recurringEnabled) {
+                "Your daily water order sheet will be prepared automatically each night."
+              } else {
+                "Paused. You can still place normal 1-hour water orders anytime."
+              },
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(
+            checked = recurringEnabled,
+            onCheckedChange = { recurringEnabled = it },
+            modifier = Modifier.testTag("prefs_recurring_toggle"),
+          )
+        }
       }
 
       SectionCard(

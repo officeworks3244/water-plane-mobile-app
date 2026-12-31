@@ -461,7 +461,7 @@ fun FailedDeliveryReasonDialog(
   onConfirm: (FailedDeliveryReason, String) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  var selected by rememberSaveable { mutableStateOf(FailedDeliveryReason.CUSTOMER_NOT_AVAILABLE) }
+  var selected by rememberSaveable { mutableStateOf(FailedDeliveryReason.DOOR_LOCKED) }
   var otherNote by rememberSaveable { mutableStateOf("") }
 
   AlertDialog(
@@ -527,16 +527,14 @@ fun FailedDeliveryReasonDialog(
             }
           }
         }
-        if (selected == FailedDeliveryReason.OTHER) {
-          AquaTextField(
-            label = "Optional Note",
-            value = otherNote,
-            onValueChange = { otherNote = it.take(150) },
-            placeholder = "Describe the reason",
-            singleLine = false,
-            testTag = "failed_other_note_input",
-          )
-        }
+        AquaTextField(
+          label = "Optional Note",
+          value = otherNote,
+          onValueChange = { otherNote = it.take(150) },
+          placeholder = "Add any helpful note (optional)",
+          singleLine = false,
+          testTag = "failed_other_note_input",
+        )
       }
     },
     confirmButton = {

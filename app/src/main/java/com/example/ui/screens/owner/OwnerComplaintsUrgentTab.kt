@@ -1,6 +1,7 @@
 package com.example.ui.screens.owner
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +19,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.components.AquaEmptyView
 import com.example.models.ComplaintDoc
 import com.example.models.CustomerProfileDoc
@@ -63,6 +68,7 @@ fun OwnerComplaintsUrgentTabContent(
   val riderNames = remember(riders) { riders.associate { it.uid to it.fullName.ifBlank { it.email } } }
   var resolveTarget by remember { mutableStateOf<ComplaintDoc?>(null) }
   var assignUrgentTarget by remember { mutableStateOf<UrgentRequestDoc?>(null) }
+  var previewPhotoUrl by remember { mutableStateOf<String?>(null) }
   val listState = rememberLazyListState()
 
   LaunchedEffect(highlightedItemId, urgentRequests, complaints) {
@@ -194,7 +200,53 @@ fun OwnerComplaintsUrgentTabContent(
               Text("${customerNames[cmp.customerId] ?: cmp.customerId} • ${cmp.category}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
               Text(cmp.status.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = if (isOpen) MaterialTheme.colorScheme.error else extended.success)
             }
+            if (!cmp.waterQuality.isNullOrBlank() || !cmp.bottleCondition.isNullOrBlank()) {
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                cmp.waterQuality?.takeIf { it.isNotBlank() }?.let { quality ->
+                  Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                  ) {
+                    Text(
+                      text = "Water: $quality",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSecondaryContainer,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                  }
+                }
+                cmp.bottleCondition?.takeIf { it.isNotBlank() }?.let { condition ->
+                  Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                  ) {
+                    Text(
+                      text = "Bottle: $condition",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onTertiaryContainer,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                  }
+                }
+              }
+            }
             Text(cmp.message, style = MaterialTheme.typography.bodySmall)
+            cmp.photoUrl?.takeIf { it.startsWith("https://") }?.let { url ->
+              AsyncImage(
+                model = url,
+                contentDescription = "Complaint attachment photo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(140.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .clickable { previewPhotoUrl = url }
+                  .testTag("owner_complaint_photo_${cmp.id}"),
+              )
+            }
             if (!cmp.resolutionNote.isNullOrBlank()) {
               Text("Resolution: ${cmp.resolutionNote}", style = MaterialTheme.typography.labelSmall, color = extended.success)
             }
@@ -241,6 +293,35 @@ fun OwnerComplaintsUrgentTabContent(
         ) { Text("Mark Resolved", fontWeight = FontWeight.Bold) }
       },
       dismissButton = { TextButton(onClick = { resolveTarget = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
+    )
+  }
+
+  previewPhotoUrl?.let { url ->
+    AlertDialog(
+      onDismissRequest = { previewPhotoUrl = null },
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .widthIn(max = 520.dp),
+      containerColor = MaterialTheme.colorScheme.surface,
+      title = { Text("Complaint Photo", fontWeight = FontWeight.Bold) },
+      text = {
+        AsyncImage(
+          model = url,
+          contentDescription = "Full complaint photo",
+          contentScale = ContentScale.Fit,
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 180.dp, max = 420.dp)
+            .clip(RoundedCornerShape(12.dp)),
+        )
+      },
+      confirmButton = {
+        TextButton(onClick = { previewPhotoUrl = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+          Text("Close", fontWeight = FontWeight.Bold)
+        }
+      },
     )
   }
 

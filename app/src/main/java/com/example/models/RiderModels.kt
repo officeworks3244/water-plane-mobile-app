@@ -52,10 +52,9 @@ enum class RiderDeliveryStatus(val label: String) {
 }
 
 enum class FailedDeliveryReason(val label: String) {
-  CUSTOMER_NOT_AVAILABLE("Customer Not Available"),
-  ADDRESS_NOT_FOUND("Address Not Found"),
-  CUSTOMER_REFUSED("Customer Refused"),
-  OTHER("Other"),
+  DOOR_LOCKED("Door is Locked"),
+  NO_ONE_OPENING("No One is Opening"),
+  NO_NEED_TODAY("No Need of Water Today"),
 }
 
 enum class RiderDeliveryFilter(val label: String) {

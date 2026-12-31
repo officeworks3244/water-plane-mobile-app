@@ -172,7 +172,9 @@ class AquaFlowPhase6Test {
 
     composeTestRule.onNodeWithText("Tariq Mahmood").assertIsDisplayed()
     composeTestRule.onNodeWithText("Off Duty").assertIsDisplayed()
-    composeTestRule.onNodeWithText("20").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("8").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("3").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("9").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("rider_start_duty_button").performScrollTo().performClick()
     composeTestRule.onNodeWithTag("start_duty_confirm_button").performClick()
     assertTrue(startClicked)
@@ -278,11 +280,11 @@ class AquaFlowPhase6Test {
     composeTestRule.onNodeWithText("Cancel").performClick()
 
     composeTestRule.onNodeWithTag("rider_mark_failed_button").performScrollTo().performClick()
-    composeTestRule.onNodeWithTag("failed_reason_other").performClick()
+    composeTestRule.onNodeWithTag("failed_reason_door_locked").performClick()
     composeTestRule.onNodeWithTag("failed_other_note_input").performTextInput("Gate locked")
     composeTestRule.onNodeWithTag("rider_failed_confirm_button").performClick()
 
-    assertEquals(FailedDeliveryReason.OTHER, failedReason)
+    assertEquals(FailedDeliveryReason.DOOR_LOCKED, failedReason)
     assertEquals("Gate locked", failedNote)
   }
 

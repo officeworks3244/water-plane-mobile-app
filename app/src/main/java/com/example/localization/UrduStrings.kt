@@ -677,9 +677,9 @@ object UrduStrings : AppStrings {
 
   override val failedDialogTitle = "ڈیلیوری ناکام درج کریں"
   override val failedDialogBody = "ڈیلیوری نہ ہو سکنے کی وجہ منتخب کریں:"
-  override val failedReasonNotAvailable = "کسٹمر دستیاب نہیں تھا"
-  override val failedReasonAddressNotFound = "پتہ نہیں مل سکا"
-  override val failedReasonRefused = "کسٹمر نے لینے سے انکار کیا"
+  override val failedReasonNotAvailable = "دروازہ بند ہے"
+  override val failedReasonAddressNotFound = "کوئی دروازہ نہیں کھول رہا"
+  override val failedReasonRefused = "آج پانی کی ضرورت نہیں"
   override val failedReasonOther = "دیگر"
   override val failedOtherLabel = "دیگر وجہ کی تفصیل"
   override val failedOtherPlaceholder = "مختصر وجہ لکھیں…"

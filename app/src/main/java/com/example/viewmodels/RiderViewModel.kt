@@ -557,11 +557,12 @@ class RiderViewModel(
         emptiesCollected = 0L,
         extraFullBottles = 0L,
         failedReason = reason.label,
-        failedOtherNote = if (reason == FailedDeliveryReason.OTHER) otherNote.ifBlank { null } else null,
+        failedOtherNote = otherNote.trim().ifBlank { null },
       )
       result.onSuccess { writeResult ->
-        val detail = if (reason == FailedDeliveryReason.OTHER && otherNote.isNotBlank()) {
-          "${reason.label} ($otherNote)"
+        val cleanNote = otherNote.trim()
+        val detail = if (cleanNote.isNotBlank()) {
+          "${reason.label} ($cleanNote)"
         } else {
           reason.label
         }
