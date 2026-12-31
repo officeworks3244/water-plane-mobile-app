@@ -216,7 +216,7 @@ fun CustomerHomeDashboardContent(
                 color = MaterialTheme.colorScheme.onSurface,
               )
               Text(
-                text = "$recurringQuantity bottle(s) daily • ${recurringSlot?.takeIf { it.isNotBlank() } ?: "Morning"}",
+                text = "$recurringQuantity bottle(s) daily",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
