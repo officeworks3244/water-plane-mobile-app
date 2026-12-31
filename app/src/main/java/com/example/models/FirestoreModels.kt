@@ -120,6 +120,7 @@ data class RiderProfileDoc(
   val loadedFullBottles: Long = 0L,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
+  val profileImageUrl: String? = null,
 )
 
 @Keep

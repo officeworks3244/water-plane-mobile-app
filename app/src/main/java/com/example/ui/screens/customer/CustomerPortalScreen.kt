@@ -316,12 +316,15 @@ fun CustomerPortalScreen(
       onOpenUrgentRequest()
     } else {
       val resolvedTab = NotificationRouter.resolveCustomerTab(targetTab, category)
-      dashboardViewModel.selectTab(resolvedTab)
-      if (resolvedTab == CustomerTab.HISTORY && (catNorm == "complaints" || tabNorm == "complaints")) {
-        dashboardViewModel.highlightComplaint(relatedId)
+      val isComplaintTarget = resolvedTab == CustomerTab.HISTORY &&
+        (catNorm == "complaints" || tabNorm == "complaints")
+      if (resolvedTab == CustomerTab.HISTORY && !isComplaintTarget) {
+        onOpenOrderHistory()
       } else {
-        dashboardViewModel.highlightComplaint(null)
+        dashboardViewModel.selectTab(resolvedTab)
       }
+      if (isComplaintTarget) dashboardViewModel.highlightComplaint(relatedId)
+      else dashboardViewModel.highlightComplaint(null)
     }
   }
 
@@ -361,7 +364,10 @@ fun CustomerPortalScreen(
       bottomBar = {
         CustomBottomNavigation(
           selectedTab = uiState.selectedTab,
-          onTabSelected = dashboardViewModel::selectTab,
+          onTabSelected = { tab ->
+            if (tab == CustomerTab.HISTORY) onOpenOrderHistory()
+            else dashboardViewModel.selectTab(tab)
+          },
         )
       },
     ) { innerPadding ->
@@ -384,7 +390,10 @@ fun CustomerPortalScreen(
               statusMessage = uiState.statusMessage,
               isStatusError = uiState.isStatusError,
               onDismissStatus = dashboardViewModel::dismissStatusMessage,
-              onNavigateTab = dashboardViewModel::selectTab,
+              onNavigateTab = { tab ->
+                if (tab == CustomerTab.HISTORY) onOpenOrderHistory()
+                else dashboardViewModel.selectTab(tab)
+              },
               onOpenComplaint = dashboardViewModel::openComplaintDialog,
               activeOrder = activeOrder,
               onOpenOrderDetails = onOpenOrderDetails,
@@ -405,7 +414,10 @@ fun CustomerPortalScreen(
               onDismissBanner = ordersViewModel::clearBanner,
               onSubmitOrder = { qty, dateIso, timeSlot, address, note ->
                 val matchedAddress = savedAddresses.firstOrNull {
-                  it.displaySummary().equals(address.trim(), ignoreCase = true)
+                  listOf(it.displaySummary(), it.area)
+                    .filter { part -> part.isNotBlank() }
+                    .joinToString(", ")
+                    .equals(address.trim(), ignoreCase = true)
                 } ?: DeliveryAddressCodec.parseFromCustomerDoc(liveCustomerDoc)
                 ordersViewModel.submitOrder(
                   bottleQuantity = qty,

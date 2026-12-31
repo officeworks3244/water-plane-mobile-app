@@ -106,7 +106,9 @@ fun CustomerOrdersHubScreen(
   val defaultInstructions = customerDoc?.defaultDeliveryInstructions.orEmpty().trim()
 
   var quantityText by rememberSaveable(customerDoc?.uid, defaultQty) { mutableStateOf(defaultQty) }
-  var selectedAddressId by rememberSaveable { mutableStateOf<String?>(savedAddresses.firstOrNull()?.id) }
+  var selectedAddressId by rememberSaveable(savedAddresses.map { it.id }) {
+    mutableStateOf(savedAddresses.firstOrNull { it.isDefault }?.id ?: savedAddresses.firstOrNull()?.id)
+  }
   var noteText by rememberSaveable(customerDoc?.uid, defaultInstructions) { mutableStateOf(defaultInstructions) }
   var qtyErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var addressErr by rememberSaveable { mutableStateOf<String?>(null) }
@@ -174,12 +176,7 @@ fun CustomerOrdersHubScreen(
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
           )
-          Spacer(modifier = Modifier.height(4.dp))
-          Text(
-            text = localizedString(R.string.orders_hub_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+
         }
       }
     }
@@ -278,124 +275,8 @@ fun CustomerOrdersHubScreen(
       }
     }
 
-    // Place New Water Bottle Order Form
-    item {
-      SectionCard(
-        title = localizedString(R.string.orders_place_new_title),
-        icon = Icons.Outlined.WaterDrop,
-      ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-          DailyBottleQuantityPicker(
-            quantityText = quantityText,
-            onQuantityTextChange = {
-              quantityText = it
-              qtyErr = null
-            },
-            errorText = qtyErr?.let { localizedString(it) },
-          )
-
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = localizedString(R.string.orders_address_select_label),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-              )
-              if (isAuthenticated) {
-                TextButton(
-                  onClick = onManageAddresses,
-                  modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                  Text(
-                    text = localizedString(R.string.orders_config_manage_cta),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                  )
-                }
-              }
-            }
-            if (savedAddresses.isNotEmpty()) {
-              SavedAddressPicker(
-                addresses = savedAddresses,
-                selectedAddressId = selectedAddressId,
-                onSelectAddress = {
-                  selectedAddressId = it.id
-                  addressErr = null
-                },
-              )
-            } else {
-              Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, extended.subtleBorder),
-              ) {
-                Text(
-                  text = if (resolvedAddressText.isNotBlank()) resolvedAddressText
-                  else strings.prefsNoAddressYet,
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurface,
-                  modifier = Modifier.padding(12.dp),
-                )
-              }
-            }
-            if (!addressErr.isNullOrBlank()) {
-              Text(
-                text = addressErr.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-              )
-            }
-          }
-
-          AquaTextField(
-            label = localizedString(R.string.orders_note_label),
-            value = noteText,
-            onValueChange = {
-              noteText = it
-              noteErr = null
-            },
-            placeholder = localizedString(R.string.orders_note_placeholder),
-            leadingIcon = Icons.Outlined.Notes,
-            errorText = noteErr?.let { localizedString(it) },
-            singleLine = false,
-            testTag = "order_note_input",
-          )
-          if (defaultInstructions.isNotBlank()) {
-            Text(
-              text = strings.ordersDefaultInstructionsApplied,
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-
-          AquaNoticeBanner(
-            kind = AuthNoticeKind.INFO,
-            title = if (plantEvaluated.isOpen) "1-Hour Delivery Window" else "Scheduled After Plant Opens",
-            message = if (plantEvaluated.isOpen) {
-              "No time slot needed. Your order delivers within 1 hour of placement."
-            } else {
-              "Plant is closed right now. Your order will be queued and delivered within 1 hour after reopening (${plantEvaluated.nextOpenLabel ?: "next opening time"})."
-            },
-          )
-
-          AquaPrimaryButton(
-            text = if (plantEvaluated.isOpen) localizedString(R.string.orders_submit_cta) else "Place Order (Queued for Next Opening)",
-            onClick = ::handleSubmit,
-            enabled = isAuthenticated && !isProfileIncomplete,
-            isLoading = isSubmitting,
-            leadingIcon = Icons.Outlined.WaterDrop,
-            testTag = "orders_submit_button",
-          )
-        }
-      }
-    }
-
+    // Customer ordering is intentionally limited to Daily Recurring Delivery and Urgent Water Request.
+    // Order History remains available as a separate navigation tile above.
     item {
       Spacer(modifier = Modifier.height(8.dp))
     }

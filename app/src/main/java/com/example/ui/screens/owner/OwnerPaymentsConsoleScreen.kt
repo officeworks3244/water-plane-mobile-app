@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -627,11 +631,13 @@ fun OwnerPaymentsConsoleContent(
               orders = orders,
               deliveries = deliveries,
               riders = riders,
+              customers = customers,
               isProcessing = actionState.isProcessing,
               horizontalPadding = horizontalPadding,
               onAssignOrder = onAssignOrder,
               onUpdateStatus = onUpdateOrderStatus,
               onConfirmOrder = onConfirmOrder,
+              onUpdateRate = onUpdateRate,
             )
             OwnerConsoleTab.DELIVERIES -> OwnerDeliveriesTabContent(
               deliveries = deliveries,
@@ -682,6 +688,7 @@ fun OwnerPaymentsConsoleContent(
               monthlyBills = monthlyBills,
               riders = riders,
               deliveries = deliveries,
+              cashCollections = cashCollections,
             )
             OwnerConsoleTab.HANDOVER -> HandoverTabContent(
               cashCollections = cashCollections,
@@ -796,26 +803,67 @@ private fun OwnerMoreTabContent(
     OwnerConsoleTab.SETTINGS,
     OwnerConsoleTab.REPORTS,
   )
-  LazyColumn(
-    modifier = Modifier.fillMaxWidth().testTag("owner_more_options_list"),
-    contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .padding(horizontal = horizontalPadding, vertical = 16.dp)
+      .testTag("owner_more_options_list"),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    item {
-      Text(
-        text = strings.ownerTabLabel(OwnerConsoleTab.MORE),
-        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-        color = MaterialTheme.colorScheme.onSurface,
-      )
-    }
-    items(moreTabs) { tab ->
-      AquaSecondaryButton(
-        text = strings.ownerTabLabel(tab),
-        onClick = { onNavigateTab(tab) },
-        leadingIcon = tabIcon(tab),
-        modifier = Modifier.fillMaxWidth(),
-        testTag = "owner_more_${tab.name.lowercase()}",
-      )
+    Text(
+      text = strings.ownerTabLabel(OwnerConsoleTab.MORE),
+      style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+      color = MaterialTheme.colorScheme.onSurface,
+    )
+    LazyVerticalGrid(
+      columns = GridCells.Fixed(2),
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(bottom = 24.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      items(moreTabs.size) { index ->
+        val tab = moreTabs[index]
+        Surface(
+          modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clickable { onNavigateTab(tab) }
+            .testTag("owner_more_${tab.name.lowercase()}"),
+          shape = RoundedCornerShape(20.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, AquaFlowThemeTokens.extended.subtleBorder),
+          shadowElevation = 2.dp,
+        ) {
+          Column(
+            modifier = Modifier
+              .fillMaxSize()
+              .padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+          ) {
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+              Icon(
+                imageVector = tabIcon(tab),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(14.dp).size(30.dp),
+              )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+              text = strings.ownerTabLabel(tab),
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
     }
   }
 }
@@ -1825,7 +1873,7 @@ private fun RejectSubmissionDialog(
 }
 
 @Composable
-private fun EditCustomerRateDialog(
+fun EditCustomerRateDialog(
   customer: CustomerProfileDoc,
   onSave: (Double) -> Unit,
   onDismiss: () -> Unit,

@@ -473,7 +473,7 @@ class AquaFlowResponsiveTest {
             isBannerError = false,
             onDismissBanner = {},
             onMarkOutForDelivery = {},
-            onCompleteDelivery = { _, _, _, _, _ -> },
+            onCompleteDelivery = { _, _, _, _, _, _, _ -> },
             onMarkFailed = { _, _ -> },
             onRecordExtraFullBottles = { _, _, _ -> },
             onRecordEmptyReturn = { _, _, _ -> },

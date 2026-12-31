@@ -66,7 +66,6 @@ import com.example.components.BottleExchangeActionDialog
 import com.example.components.BottleExchangeActionMode
 import com.example.components.CompleteDeliveryDialog
 import com.example.components.FailedDeliveryReasonDialog
-import com.example.components.RiderCashCollectionDialog
 import com.example.components.RiderDeliveryStatusBadge
 import com.example.components.adaptiveHorizontalPadding
 import com.example.localization.LocalAppLanguage
@@ -75,7 +74,6 @@ import com.example.localization.bidiLtr
 import com.example.localization.displayTimeSlot
 import com.example.localization.riderDeliveryStatusLabel
 import com.example.models.AuthNoticeKind
-import com.example.models.CashCollectionType
 import com.example.models.CustomerBottleBalanceView
 import com.example.models.FailedDeliveryReason
 import com.example.models.RiderDeliveryItem
@@ -95,7 +93,7 @@ fun RiderDeliveryDetailsScreen(
   isBannerError: Boolean,
   onDismissBanner: () -> Unit,
   onMarkOutForDelivery: () -> Unit,
-  onCompleteDelivery: (actualDelivered: Long, emptiesCollected: Long, note: String, photoUri: String?, isPartialMode: Boolean) -> Unit,
+  onCompleteDelivery: (actualDelivered: Long, emptiesCollected: Long, note: String, photoUri: String?, isPartialMode: Boolean, cashReceived: Boolean, amountReceived: Double) -> Unit,
   onMarkFailed: (reason: FailedDeliveryReason, otherNote: String) -> Unit,
   onRecordExtraFullBottles: (quantity: Long, note: String, referenceId: String) -> Unit,
   onRecordEmptyReturn: (quantity: Long, note: String, referenceId: String) -> Unit,
@@ -103,25 +101,6 @@ fun RiderDeliveryDetailsScreen(
   modifier: Modifier = Modifier,
   customerBottleBalance: CustomerBottleBalanceView? = null,
   isRecordingExchange: Boolean = false,
-  isRecordingCash: Boolean = false,
-  onRecordCashCollection: ((
-    collectionType: CashCollectionType,
-    cashReceived: Boolean,
-    amountReceived: Double,
-    paymentDate: String,
-    note: String,
-    referenceId: String,
-  ) -> Unit)? = null,
-  onRecordPaymentWithMethod: ((
-    collectionType: CashCollectionType,
-    paymentMethod: String,
-    transactionRef: String,
-    cashReceived: Boolean,
-    amountReceived: Double,
-    paymentDate: String,
-    note: String,
-    referenceId: String,
-  ) -> Unit)? = null,
   completedDeliverySummary: DeliveryCompletionSummary? = null,
   onDismissCompletionModal: () -> Unit = {},
 ) {
@@ -132,7 +111,6 @@ fun RiderDeliveryDetailsScreen(
   var showCompleteDialog by rememberSaveable { mutableStateOf(false) }
   var completeDialogPartialMode by rememberSaveable { mutableStateOf(false) }
   var showFailedDialog by rememberSaveable { mutableStateOf(false) }
-  var showCashDialog by rememberSaveable { mutableStateOf(false) }
   var exchangeDialogMode by rememberSaveable { mutableStateOf<BottleExchangeActionMode?>(null) }
 
   BackHandler(onBack = onBack)
@@ -555,15 +533,7 @@ fun RiderDeliveryDetailsScreen(
             leadingIcon = Icons.Outlined.Replay,
             testTag = "rider_record_empty_return_button",
           )
-          if (onRecordCashCollection != null) {
-            AquaSecondaryButton(
-              text = strings.riderRecordCashCta,
-              onClick = { showCashDialog = true },
-              enabled = !isUpdating && !isRecordingExchange && !isRecordingCash,
-              leadingIcon = Icons.Outlined.Payments,
-              testTag = "rider_record_cash_button",
-            )
-          }
+
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -622,9 +592,17 @@ fun RiderDeliveryDetailsScreen(
     CompleteDeliveryDialog(
       requestedQuantity = item.requestedQuantity,
       isPartialMode = completeDialogPartialMode,
+      collectCashAtCompletion = !item.paymentMethod.equals("monthly_bill", ignoreCase = true) &&
+        item.appliedBottleRate > 0.0 &&
+        !item.paymentStatus.equals("paid", ignoreCase = true),
+      bottleRateForCollection = item.appliedBottleRate,
       onConfirm = { del, emp, note, photoUri ->
         showCompleteDialog = false
-        onCompleteDelivery(del, emp, note, photoUri, completeDialogPartialMode)
+        onCompleteDelivery(del, emp, note, photoUri, completeDialogPartialMode, false, 0.0)
+      },
+      onConfirmWithCash = { del, emp, note, photoUri, cashReceived, amountReceived ->
+        showCompleteDialog = false
+        onCompleteDelivery(del, emp, note, photoUri, completeDialogPartialMode, cashReceived, amountReceived)
       },
       onDismiss = { showCompleteDialog = false },
     )
@@ -658,24 +636,6 @@ fun RiderDeliveryDetailsScreen(
     )
   }
 
-  if (showCashDialog && (onRecordCashCollection != null || onRecordPaymentWithMethod != null)) {
-    RiderCashCollectionDialog(
-      deliveryId = item.deliveryId,
-      customerLabel = item.customerLabel,
-      suggestedAmount = item.remainingPayableAmount,
-      onConfirm = { type, received, amount, date, note, refId ->
-        showCashDialog = false
-        onRecordCashCollection?.invoke(type, received, amount, date, note, refId)
-      },
-      onConfirmWithMethod = if (onRecordPaymentWithMethod != null) {
-        { type, method, txRef, received, amount, date, note, refId ->
-          showCashDialog = false
-          onRecordPaymentWithMethod(type, method, txRef, received, amount, date, note, refId)
-        }
-      } else null,
-      onDismiss = { showCashDialog = false },
-    )
-  }
 
   completedDeliverySummary?.let { summary ->
     DeliveryCompletedSuccessModal(

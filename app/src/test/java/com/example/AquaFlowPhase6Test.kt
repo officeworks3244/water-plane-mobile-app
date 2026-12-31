@@ -202,7 +202,7 @@ class AquaFlowPhase6Test {
   }
 
   @Test
-  fun deliveryDetails_completeDialogEnforcesBlankDefaultAndAllowsMissingEmpties() {
+  fun deliveryDetails_completeDialogPrefillsRequestedQuantityAndAllowsEmptyBottleEntry() {
     var capturedDelivered = -1L
     var capturedEmpties = -1L
     var capturedPartial = true
@@ -217,7 +217,7 @@ class AquaFlowPhase6Test {
           isBannerError = false,
           onDismissBanner = {},
           onMarkOutForDelivery = {},
-          onCompleteDelivery = { del, emp, _, _, isPartial ->
+          onCompleteDelivery = { del, emp, _, _, isPartial, _, _ ->
             capturedDelivered = del
             capturedEmpties = emp
             capturedPartial = isPartial
@@ -231,11 +231,7 @@ class AquaFlowPhase6Test {
     }
 
     composeTestRule.onNodeWithTag("rider_mark_delivered_button").performScrollTo().performClick()
-    // Confirming with blank actual delivered should show validation error (never pre-filled to requested).
-    composeTestRule.onNodeWithTag("rider_complete_confirm_button").performClick()
-    composeTestRule.onNodeWithText("Enter actual delivered bottles (1–200).").performScrollTo().assertIsDisplayed()
-
-    composeTestRule.onNodeWithTag("rider_actual_delivered_input").performScrollTo().performTextInput("4")
+    composeTestRule.onNodeWithTag("rider_actual_delivered_input").assertIsDisplayed()
     composeTestRule.onNodeWithTag("rider_empties_collected_input").performScrollTo().performTextClearance()
     composeTestRule.onNodeWithTag("rider_empties_collected_input").performScrollTo().performTextInput("1")
     composeTestRule.onNodeWithText("Extra full bottles given: 3").performScrollTo().assertIsDisplayed()
@@ -261,7 +257,7 @@ class AquaFlowPhase6Test {
           isBannerError = false,
           onDismissBanner = {},
           onMarkOutForDelivery = {},
-          onCompleteDelivery = { _, _, _, _, _ -> },
+          onCompleteDelivery = { _, _, _, _, _, _, _ -> },
           onMarkFailed = { reason, note ->
             failedReason = reason
             failedNote = note
@@ -274,6 +270,7 @@ class AquaFlowPhase6Test {
     }
 
     composeTestRule.onNodeWithTag("rider_mark_partial_button").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("rider_actual_delivered_input").performScrollTo().performTextClearance()
     composeTestRule.onNodeWithTag("rider_actual_delivered_input").performScrollTo().performTextInput("4")
     composeTestRule.onNodeWithTag("rider_complete_confirm_button").performClick()
     composeTestRule.onNodeWithText("Partial delivery must be less than 4 bottles.").performScrollTo().assertIsDisplayed()

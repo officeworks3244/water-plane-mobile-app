@@ -504,6 +504,14 @@ class FirestoreOwnerOperationsRepository(
       if (!ordSnap.exists()) {
         throw IllegalStateException("Order not found.")
       }
+      val customerId = ordSnap.getString("customerId").orEmpty()
+      if (customerId.isBlank()) throw IllegalStateException("Order customer is missing.")
+      val customerRef = db.collection(FirestoreCollections.CUSTOMERS).document(customerId)
+      val customerSnap = tx.get(customerRef)
+      val bottleRate = customerSnap.getDouble("bottleRate") ?: 0.0
+      if (bottleRate <= 0.0) {
+        throw IllegalStateException("Set this customer's bottle rate before confirming the order.")
+      }
       val currentStatus = ordSnap.getString("status").orEmpty().lowercase()
       if (currentStatus != "pending") {
         throw IllegalStateException("Only pending orders can be confirmed. Current status: $currentStatus.")
@@ -561,6 +569,9 @@ class FirestoreOwnerOperationsRepository(
 
       // Read-only payment snapshot embedded by Owner so Rider sees accurate payable amounts without reading customer docs
       val appliedRate = (custSnap.getDouble("bottleRate") ?: 0.0).coerceAtLeast(0.0)
+      if (appliedRate <= 0.0) {
+        throw IllegalStateException("Set the customer's bottle rate before assigning a rider.")
+      }
       val prevOutstanding = (balanceSnap.getDouble("accountBalance") ?: 0.0).coerceAtLeast(0.0)
       val customerPlan = custSnap.getString("paymentPlan")?.trim()?.lowercase()
       val resolvedPaymentMethod = when (customerPlan) {
