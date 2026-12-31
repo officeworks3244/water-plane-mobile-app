@@ -333,6 +333,9 @@ fun CompleteDeliveryDialog(
     )
   }
   var errorText by rememberSaveable { mutableStateOf<String?>(null) }
+  val expectedCashAmount = (deliveredText.toLongOrNull()?.coerceAtLeast(0L) ?: 0L) * bottleRateForCollection
+  val expectedCashAmountLabel = if (expectedCashAmount % 1.0 == 0.0) expectedCashAmount.toLong().toString()
+  else String.format(java.util.Locale.US, "%.2f", expectedCashAmount)
 
   val photoPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickVisualMedia(),
@@ -442,7 +445,7 @@ fun CompleteDeliveryDialog(
                 color = MaterialTheme.colorScheme.onSurface,
               )
               Text(
-                text = "Amount to collect: PKR ${cashAmountText.ifBlank { "0" }}",
+                text = "Amount to collect: PKR $expectedCashAmountLabel",
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.primary,
               )
