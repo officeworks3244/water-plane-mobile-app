@@ -824,7 +824,6 @@ fun AquaFlowNavHost(
               customerBottleBalance = customerBottleBalances[delivery.customerId],
               isUpdating = actionState.isUpdatingDelivery,
               isRecordingExchange = actionState.isRecordingExchange,
-              isRecordingCash = actionState.isRecordingCash,
               bannerMessage = actionState.bannerMessage,
               isBannerError = actionState.isError,
               onDismissBanner = riderViewModel::clearBanner,
@@ -871,30 +870,6 @@ fun AquaFlowNavHost(
                   emptiesReturned = qty,
                   note = note,
                   referenceId = refId,
-                )
-              },
-              onRecordCashCollection = { type, received, amount, date, note, refId ->
-                riderViewModel.submitCashCollection(
-                  item = delivery,
-                  collectionType = type,
-                  cashReceived = received,
-                  amountReceived = amount,
-                  paymentDate = date,
-                  note = note,
-                  referenceId = refId,
-                )
-              },
-              onRecordPaymentWithMethod = { type, method, txRef, received, amount, date, note, refId ->
-                riderViewModel.submitCashCollection(
-                  item = delivery,
-                  collectionType = type,
-                  cashReceived = received,
-                  amountReceived = amount,
-                  paymentDate = date,
-                  note = note,
-                  referenceId = refId,
-                  paymentMethod = method,
-                  transactionRef = txRef,
                 )
               },
               completedDeliverySummary = actionState.completedDeliverySummary,
