@@ -334,9 +334,14 @@ fun OwnerOrdersTabContent(
                     }
                   }
                   if (canAssign) {
+                    val customer = customers.firstOrNull { it.uid == order.customerId }
+                    val needsRate = customer == null || customer.bottleRate <= 0.0
                     Button(
-                      onClick = { assignTarget = order },
-                      enabled = !isProcessing,
+                      onClick = {
+                        if (customer != null && needsRate) rateEditTarget = customer
+                        else if (customer != null) assignTarget = order
+                      },
+                      enabled = !isProcessing && customer != null,
                       modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("assign_order_button_${order.id}"),
@@ -350,7 +355,8 @@ fun OwnerOrdersTabContent(
                         Spacer(modifier = Modifier.width(6.dp))
                       }
                       Text(
-                        text = if (hasAssignedRider) strings.reassignRiderCta else strings.assignRiderCta,
+                        text = if (needsRate) "Set Bottle Rate First"
+                        else if (hasAssignedRider) strings.reassignRiderCta else strings.assignRiderCta,
                         fontWeight = FontWeight.Bold,
                       )
                     }
