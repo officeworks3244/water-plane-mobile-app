@@ -53,9 +53,7 @@ import com.example.components.AquaNoticeBanner
 import com.example.components.AquaPrimaryButton
 import com.example.components.AquaTextField
 import com.example.components.DailyBottleQuantityPicker
-import com.example.components.OrderCountdownCard
 import com.example.components.OrderSummaryCard
-import com.example.components.PlantStatusBanner
 import com.example.components.ProfileStatusBanner
 import com.example.components.SavedAddressPicker
 import com.example.components.SectionCard
@@ -207,11 +205,6 @@ fun CustomerOrdersHubScreen(
       }
     }
 
-    // Live Plant Open / Closed Status Banner
-    item {
-      PlantStatusBanner(plantSettings = plantSettings)
-    }
-
     // Incomplete Profile Warning
     if (isProfileIncomplete) {
       item {
@@ -242,51 +235,13 @@ fun CustomerOrdersHubScreen(
       }
     }
 
-    // Active Order Status + Live Countdown
-    if (isAuthenticated) {
+    // Show the active order itself without repeated status/countdown banners.
+    if (isAuthenticated && activeOrder != null) {
       item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, extended.subtleBorder),
-          ) {
-            Text(
-              text = localizedString(R.string.orders_active_section),
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-              color = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-          }
-          if (activeOrder != null) {
-            OrderCountdownCard(order = activeOrder)
-            OrderSummaryCard(
-              item = activeOrder,
-              onClick = { onOpenOrderDetails(activeOrder) },
-            )
-          } else {
-            Surface(
-              modifier = Modifier.fillMaxWidth(),
-              shape = MaterialTheme.shapes.large,
-              color = MaterialTheme.colorScheme.surface,
-              border = BorderStroke(1.dp, extended.subtleBorder),
-            ) {
-              Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Text(
-                  text = localizedString(R.string.orders_no_active),
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.weight(1f),
-                )
-              }
-            }
-          }
-        }
+        OrderSummaryCard(
+          item = activeOrder,
+          onClick = { onOpenOrderDetails(activeOrder) },
+        )
       }
     }
 
