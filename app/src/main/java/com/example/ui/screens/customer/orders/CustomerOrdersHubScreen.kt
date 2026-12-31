@@ -106,7 +106,9 @@ fun CustomerOrdersHubScreen(
   val defaultInstructions = customerDoc?.defaultDeliveryInstructions.orEmpty().trim()
 
   var quantityText by rememberSaveable(customerDoc?.uid, defaultQty) { mutableStateOf(defaultQty) }
-  var selectedAddressId by rememberSaveable { mutableStateOf<String?>(savedAddresses.firstOrNull()?.id) }
+  var selectedAddressId by rememberSaveable(savedAddresses.map { it.id }) {
+    mutableStateOf(savedAddresses.firstOrNull { it.isDefault }?.id ?: savedAddresses.firstOrNull()?.id)
+  }
   var noteText by rememberSaveable(customerDoc?.uid, defaultInstructions) { mutableStateOf(defaultInstructions) }
   var qtyErr by rememberSaveable { mutableStateOf<Int?>(null) }
   var addressErr by rememberSaveable { mutableStateOf<String?>(null) }
