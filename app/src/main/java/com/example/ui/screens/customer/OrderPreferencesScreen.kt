@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -48,7 +47,6 @@ import com.example.components.AquaTextField
 import com.example.components.CustomerPageHeader
 import com.example.components.DailyBottleQuantityPicker
 import com.example.components.DeliveryPlanSelector
-import com.example.components.DeliveryTimeSlotSelector
 import com.example.components.ProfileStatusBanner
 import com.example.components.ReadOnlyAccountRow
 import com.example.components.SectionCard
@@ -217,16 +215,6 @@ fun OrderPreferencesScreen(
             qtyErr = null
           },
           errorText = qtyErr?.let { localizedString(it) },
-        )
-      }
-
-      SectionCard(
-        title = localizedString(R.string.prefs_slot_section),
-        icon = Icons.Outlined.Schedule,
-      ) {
-        DeliveryTimeSlotSelector(
-          selectedSlot = selectedSlot,
-          onSelectSlot = { selectedSlot = it },
         )
       }
 

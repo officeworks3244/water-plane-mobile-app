@@ -385,6 +385,7 @@ fun CustomerPortalScreen(
               isStatusError = uiState.isStatusError,
               onDismissStatus = dashboardViewModel::dismissStatusMessage,
               onNavigateTab = dashboardViewModel::selectTab,
+              onOpenComplaint = dashboardViewModel::openComplaintDialog,
               activeOrder = activeOrder,
               onOpenOrderDetails = onOpenOrderDetails,
               onOpenUrgentRequest = onOpenUrgentRequest,

@@ -421,8 +421,8 @@ class AquaFlowResponsiveTest {
     }
 
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("home_primary_order_water").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("home_urgent_water_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quick_action_order_water").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quick_action_payments").assertIsDisplayed()
 
     stage = 1
     composeTestRule.waitForIdle()
