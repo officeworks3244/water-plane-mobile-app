@@ -447,6 +447,7 @@ class RiderViewModel(
     deliveryNote: String,
     isPartialMode: Boolean,
     photoReference: String?,
+    onSuccess: (() -> Unit)? = null,
   ) {
     if (_actionState.value.isUpdatingDelivery) return
     if (actualFullDelivered < 0L || actualFullDelivered > 200L || emptiesCollected < 0L || emptiesCollected > 200L) {
@@ -528,6 +529,7 @@ class RiderViewModel(
             completedDeliverySummary = completionSummary,
           )
         }
+        onSuccess?.invoke()
       }.onFailure { error ->
         _actionState.update {
           it.copy(
