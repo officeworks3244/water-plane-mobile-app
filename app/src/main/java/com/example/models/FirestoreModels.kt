@@ -112,7 +112,6 @@ data class RiderProfileDoc(
   val fullName: String = "",
   val email: String = "",
   val phone: String? = null,
-  val profileImageUrl: String? = null,
   val assignedArea: String = "",
   val accountStatus: String = "active",
   val dutyStatus: String = "off_duty",
@@ -121,6 +120,7 @@ data class RiderProfileDoc(
   val loadedFullBottles: Long = 0L,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
+  val profileImageUrl: String? = null,
 )
 
 @Keep
