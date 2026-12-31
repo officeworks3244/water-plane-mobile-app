@@ -150,8 +150,8 @@ fun CustomerHomeDashboardContent(
           horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           QuickActionCard(
-            title = localizedString(R.string.action_delivery_history),
-            subtitle = localizedString(R.string.action_delivery_history_sub),
+            title = localizedString(R.string.orders_history_tile_title),
+            subtitle = localizedString(R.string.orders_history_tile_sub),
             icon = Icons.Outlined.History,
             iconTint = MaterialTheme.colorScheme.secondary,
             iconBackground = MaterialTheme.colorScheme.secondaryContainer,
