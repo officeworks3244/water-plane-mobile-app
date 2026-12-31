@@ -390,7 +390,10 @@ fun CustomerPortalScreen(
               statusMessage = uiState.statusMessage,
               isStatusError = uiState.isStatusError,
               onDismissStatus = dashboardViewModel::dismissStatusMessage,
-              onNavigateTab = dashboardViewModel::selectTab,
+              onNavigateTab = { tab ->
+                if (tab == CustomerTab.HISTORY) onOpenOrderHistory()
+                else dashboardViewModel.selectTab(tab)
+              },
               onOpenComplaint = dashboardViewModel::openComplaintDialog,
               activeOrder = activeOrder,
               onOpenOrderDetails = onOpenOrderDetails,
