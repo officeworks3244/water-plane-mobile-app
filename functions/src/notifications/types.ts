@@ -9,7 +9,8 @@ export type NotificationCategory =
   | "customers"
   | "riders"
   | "account"
-  | "handover";
+  | "handover"
+  | "announcements";
 
 export interface NotificationDispatchInput {
   eventKey: string;
