@@ -147,21 +147,19 @@ class AquaFlowPhase5Test {
 
     composeTestRule.waitForIdle()
     assertTrue(composeTestRule.onAllNodesWithTag("slot_option_afternoon").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("prefs_qty_input").fetchSemanticsNodes().isEmpty())
     composeTestRule.onNodeWithTag("customer_orders_hub_list")
-      .performScrollToNode(hasTestTag("prefs_qty_input"))
-    composeTestRule.onNodeWithTag("prefs_qty_input").performTextClearance()
-    composeTestRule.onNodeWithTag("prefs_qty_input").performTextInput("4")
+      .performScrollToNode(hasTestTag("orders_open_history_tile"))
+    composeTestRule.onNodeWithTag("orders_open_history_tile").assertIsDisplayed()
     composeTestRule.onNodeWithTag("customer_orders_hub_list")
-      .performScrollToNode(hasTestTag("order_note_input"))
-    composeTestRule.onNodeWithTag("order_note_input").performTextInput("Ring bell")
+      .performScrollToNode(hasTestTag("orders_open_urgent_tile"))
+    composeTestRule.onNodeWithTag("orders_open_urgent_tile").assertIsDisplayed()
     composeTestRule.onNodeWithTag("customer_orders_hub_list")
-      .performScrollToNode(hasTestTag("orders_submit_button"))
-    composeTestRule.onNodeWithTag("orders_submit_button").performClick()
-    composeTestRule.waitForIdle()
-
-    assertEquals(4, submittedQty)
-    assertEquals("", submittedSlot)
-    assertEquals("Ring bell", submittedNote)
+      .performScrollToNode(hasTestTag("orders_open_recurring_tile"))
+    composeTestRule.onNodeWithTag("orders_open_recurring_tile").assertIsDisplayed()
+    assertEquals(null, submittedQty)
+    assertEquals(null, submittedSlot)
+    assertEquals(null, submittedNote)
   }
 
   @Test

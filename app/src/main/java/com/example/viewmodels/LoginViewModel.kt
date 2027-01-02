@@ -33,7 +33,10 @@ class LoginViewModel(
 ) : ViewModel() {
 
   companion object {
-    internal fun mapSignInErrorMessage(error: Throwable): String {
+    internal fun mapSignInErrorMessage(
+      error: Throwable,
+      role: UserRole = UserRole.CUSTOMER,
+    ): String {
       if (error is FirebaseNetworkException) {
         return "Network connection error. Please check your internet connection."
       }
@@ -52,7 +55,11 @@ class LoginViewModel(
           raw.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
           raw.contains("incorrect, malformed", ignoreCase = true) ||
           raw.contains("malformed or has expired", ignoreCase = true) ->
-          "Invalid email or password (or phone number). Please check your credentials, tap 'Forgot password?' to reset, or use 'Sign in with Google'."
+          if (role == UserRole.RIDER) {
+            "Invalid rider email/phone or password. Please verify the credentials created by the plant owner, or tap 'Forgot password?' to reset."
+          } else {
+            "Invalid email or password (or phone number). Please check your credentials, tap 'Forgot password?' to reset, or use 'Sign in with Google'."
+          }
 
         authCode == "ERROR_INVALID_EMAIL" ||
           raw.contains("invalid-email", ignoreCase = true) ->
@@ -348,7 +355,7 @@ class LoginViewModel(
             notice = AuthNotice(
               kind = AuthNoticeKind.ERROR,
               rawTitle = "Sign In Failed",
-              rawMessage = mapSignInErrorMessage(e),
+              rawMessage = mapSignInErrorMessage(e, role),
             ),
           )
         }

@@ -560,6 +560,16 @@ class AquaFlowAdminAuthTest {
     )
     assertTrue(genericExpiredMsg.contains("Invalid email or password"))
 
+    val riderExpiredMsg = LoginViewModel.mapSignInErrorMessage(
+      com.google.firebase.auth.FirebaseAuthException(
+        "ERROR_INVALID_CREDENTIAL",
+        "The supplied auth credential is incorrect, malformed or has expired.",
+      ),
+      role = UserRole.RIDER,
+    )
+    assertTrue(riderExpiredMsg.contains("plant owner"))
+    assertFalse(riderExpiredMsg.contains("Sign in with Google"))
+
     val notAllowedMsg = LoginViewModel.mapSignInErrorMessage(
       com.google.firebase.auth.FirebaseAuthException(
         "ERROR_OPERATION_NOT_ALLOWED",

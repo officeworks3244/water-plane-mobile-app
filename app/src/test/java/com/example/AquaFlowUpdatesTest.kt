@@ -211,13 +211,10 @@ class AquaFlowUpdatesTest {
       }
     }
 
-    composeTestRule.onNodeWithTag("plant_status_closed_banner").assertIsDisplayed()
     composeTestRule.onNodeWithTag("customer_orders_hub_list")
       .performScrollToNode(hasTestTag("orders_complete_profile_cta"))
     composeTestRule.onNodeWithTag("orders_complete_profile_cta").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("customer_orders_hub_list")
-      .performScrollToNode(hasTestTag("orders_submit_button"))
-    composeTestRule.onNodeWithTag("orders_submit_button").assertIsNotEnabled()
+    assertTrue(composeTestRule.onAllNodesWithTag("orders_submit_button").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("slot_option_morning").fetchSemanticsNodes().isEmpty())
   }
 

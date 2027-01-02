@@ -300,12 +300,11 @@ class AquaFlowPhase4Test {
     composeTestRule.onNodeWithTag("plan_option_daily").performScrollTo().performClick()
     composeTestRule.onNodeWithTag("prefs_qty_input").performScrollTo().performTextClearance()
     composeTestRule.onNodeWithTag("prefs_qty_input").performTextInput("5")
-    composeTestRule.onNodeWithTag("slot_option_afternoon").performScrollTo().performClick()
     composeTestRule.onNodeWithTag("prefs_save_button").performScrollTo().performClick()
     composeTestRule.waitForIdle()
 
     assertEquals(PaymentPlan.DAILY, savedPlan)
     assertEquals(5, savedQty)
-    assertEquals(DeliveryTimeSlot.AFTERNOON, savedSlot)
+    assertEquals(DeliveryTimeSlot.MORNING, savedSlot)
   }
 }

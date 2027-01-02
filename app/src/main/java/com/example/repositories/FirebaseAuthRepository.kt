@@ -131,17 +131,17 @@ class FirebaseAuthRepository(
   }
 
   suspend fun createCustomerWithEmailAndPassword(email: String, password: String): FirebaseUser {
-    val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+    val result = auth.createUserWithEmailAndPassword(email.trim().lowercase(), password).await()
     return result.user ?: throw IllegalStateException("Account creation succeeded but user is null.")
   }
 
   suspend fun signInWithEmailAndPassword(email: String, password: String): FirebaseUser {
-    val result = auth.signInWithEmailAndPassword(email.trim(), password).await()
+    val result = auth.signInWithEmailAndPassword(email.trim().lowercase(), password).await()
     return result.user ?: throw IllegalStateException("Sign-in succeeded but user is null.")
   }
 
   suspend fun sendPasswordResetEmail(email: String) {
-    auth.sendPasswordResetEmail(email.trim()).await()
+    auth.sendPasswordResetEmail(email.trim().lowercase()).await()
   }
 
   /**
