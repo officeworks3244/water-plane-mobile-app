@@ -14,6 +14,7 @@ data class PendingNotificationNav(
   val relatedId: String = "",
   val targetRole: String = "",
   val targetTab: String = "",
+  val recipientUid: String = "",
   val receivedAtMillis: Long = System.currentTimeMillis(),
 )
 
@@ -25,6 +26,7 @@ object NotificationRouter {
   const val EXTRA_RELATED_ID = "relatedId"
   const val EXTRA_TARGET_ROLE = "targetRole"
   const val EXTRA_TARGET_TAB = "targetTab"
+  const val EXTRA_RECIPIENT_UID = "recipientUid"
 
   fun fromIntent(intent: Intent?): PendingNotificationNav? {
     if (intent == null) return null
@@ -35,6 +37,7 @@ object NotificationRouter {
     val relatedId = extras.getString(EXTRA_RELATED_ID)?.trim().orEmpty()
     val targetRole = extras.getString(EXTRA_TARGET_ROLE)?.trim().orEmpty()
     val targetTab = extras.getString(EXTRA_TARGET_TAB)?.trim().orEmpty()
+    val recipientUid = extras.getString(EXTRA_RECIPIENT_UID)?.trim().orEmpty()
 
     if (notificationId.isEmpty() && category.isEmpty() && relatedId.isEmpty() && targetTab.isEmpty()) {
       return null
@@ -46,6 +49,7 @@ object NotificationRouter {
       relatedId = relatedId,
       targetRole = targetRole,
       targetTab = targetTab,
+      recipientUid = recipientUid,
     )
   }
 
@@ -59,7 +63,36 @@ object NotificationRouter {
       putExtra(EXTRA_RELATED_ID, nav.relatedId)
       putExtra(EXTRA_TARGET_ROLE, nav.targetRole)
       putExtra(EXTRA_TARGET_TAB, nav.targetTab)
+      putExtra(EXTRA_RECIPIENT_UID, nav.recipientUid)
     }
+
+  /**
+   * Prevents displaying or navigating to a private notification belonging to a different
+   * authenticated user or portal role (e.g. after switching accounts on a shared device).
+   */
+  fun matchesSession(
+    currentUid: String?,
+    currentRole: String?,
+    recipientUid: String?,
+    targetRole: String?,
+  ): Boolean {
+    val cleanCurrentUid = currentUid?.trim().orEmpty()
+    if (cleanCurrentUid.isEmpty()) return false
+
+    val cleanRecipientUid = recipientUid?.trim().orEmpty()
+    if (cleanRecipientUid.isNotEmpty() && cleanRecipientUid != cleanCurrentUid) {
+      return false
+    }
+
+    val cleanTargetRole = targetRole?.lowercase()?.trim().orEmpty()
+    val cleanCurrentRole = currentRole?.lowercase()?.trim().orEmpty()
+    if (cleanTargetRole.isEmpty() || cleanCurrentRole.isEmpty() || cleanTargetRole == "all") {
+      return true
+    }
+    val targetIsOwnerOrAdmin = cleanTargetRole == "owner" || cleanTargetRole == "admin"
+    val currentIsOwnerOrAdmin = cleanCurrentRole == "owner" || cleanCurrentRole == "admin"
+    return (targetIsOwnerOrAdmin && currentIsOwnerOrAdmin) || cleanTargetRole == cleanCurrentRole
+  }
 
   fun resolveOwnerTab(targetTab: String, category: String): OwnerConsoleTab =
     when (targetTab.lowercase().trim()) {
@@ -69,17 +102,22 @@ object NotificationRouter {
       "approvals" -> OwnerConsoleTab.APPROVALS
       "customers" -> OwnerConsoleTab.CUSTOMERS
       "riders" -> OwnerConsoleTab.RIDERS
-      "handover" -> OwnerConsoleTab.HANDOVER
-      "billing", "payments" -> OwnerConsoleTab.BILLING
+      "handover", "cash_collections" -> OwnerConsoleTab.HANDOVER
+      "billing", "payments", "reminders" -> OwnerConsoleTab.BILLING
       "ledger" -> OwnerConsoleTab.LEDGER
+      "stock", "inventory", "daily_stock" -> OwnerConsoleTab.STOCK
+      "announcements", "announcement", "dashboard" -> OwnerConsoleTab.DASHBOARD
       else -> when (category.lowercase().trim()) {
         "complaints", "urgent_requests" -> OwnerConsoleTab.COMPLAINTS
         "orders" -> OwnerConsoleTab.ORDERS
         "deliveries" -> OwnerConsoleTab.DELIVERIES
         "payments" -> OwnerConsoleTab.APPROVALS
-        "handover" -> OwnerConsoleTab.HANDOVER
+        "handover", "cash_collections" -> OwnerConsoleTab.HANDOVER
+        "billing", "reminders" -> OwnerConsoleTab.BILLING
         "customers" -> OwnerConsoleTab.CUSTOMERS
         "riders" -> OwnerConsoleTab.RIDERS
+        "stock", "inventory" -> OwnerConsoleTab.STOCK
+        "announcements", "announcement" -> OwnerConsoleTab.DASHBOARD
         else -> OwnerConsoleTab.DASHBOARD
       }
     }
@@ -87,12 +125,13 @@ object NotificationRouter {
   fun resolveRiderTab(targetTab: String, category: String): RiderTab =
     when (targetTab.lowercase().trim()) {
       "deliveries" -> RiderTab.DELIVERIES
-      "stock" -> RiderTab.STOCK
-      "duty", "profile" -> RiderTab.PROFILE
-      "dashboard" -> RiderTab.DASHBOARD
+      "stock", "inventory" -> RiderTab.STOCK
+      "duty", "profile", "cash_collections", "handover" -> RiderTab.PROFILE
+      "dashboard", "announcements", "announcement" -> RiderTab.DASHBOARD
       else -> when (category.lowercase().trim()) {
         "orders", "deliveries", "urgent_requests" -> RiderTab.DELIVERIES
-        "handover" -> RiderTab.PROFILE
+        "handover", "cash_collections" -> RiderTab.PROFILE
+        "stock", "inventory" -> RiderTab.STOCK
         else -> RiderTab.DASHBOARD
       }
     }
@@ -100,12 +139,13 @@ object NotificationRouter {
   fun resolveCustomerTab(targetTab: String, category: String): CustomerTab =
     when (targetTab.lowercase().trim()) {
       "orders", "urgent", "urgent_requests" -> CustomerTab.ORDERS
-      "payments" -> CustomerTab.PAYMENTS
+      "payments", "billing", "reminders" -> CustomerTab.PAYMENTS
       "history", "complaints" -> CustomerTab.HISTORY
       "profile", "account" -> CustomerTab.PROFILE
+      "home", "announcements", "announcement" -> CustomerTab.HOME
       else -> when (category.lowercase().trim()) {
         "orders", "urgent_requests", "urgent" -> CustomerTab.ORDERS
-        "payments" -> CustomerTab.PAYMENTS
+        "payments", "billing", "reminders", "cash_collections" -> CustomerTab.PAYMENTS
         "complaints", "deliveries" -> CustomerTab.HISTORY
         "account" -> CustomerTab.PROFILE
         else -> CustomerTab.HOME

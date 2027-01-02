@@ -23,6 +23,8 @@ import com.example.utils.PhoneNormalizer
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,6 +67,7 @@ class AuthViewModel(
   private var pendingIsRegistration: Boolean = false
   @Volatile
   private var activeInteractiveSignIn: Boolean = false
+  private var fcmSyncJob: Job? = null
 
   init {
     viewModelScope.launch {
@@ -324,11 +327,7 @@ class AuthViewModel(
       if (RoleResolutionPolicy.isCustomerProfileAllowedForRole(actualRole)) {
         val profileCheck = customerProfileRepository.getCustomerProfileOnce(user.uid)
         profileCheck.onSuccess { customerDoc ->
-          notificationTokenService?.let { svc ->
-            viewModelScope.launch {
-              runCatching { svc.syncCurrentFcmToken(userDoc.uid, userDoc.role) }
-            }
-          }
+          scheduleFcmTokenSync(userDoc.uid, userDoc.role)
           val isProfileIncomplete = customerDoc == null ||
             !PhoneNormalizer.isValidPhone(customerDoc.phone) ||
             customerDoc.address.isNullOrBlank() ||
@@ -356,11 +355,7 @@ class AuthViewModel(
           }
         }
       } else {
-        notificationTokenService?.let { svc ->
-          viewModelScope.launch {
-            runCatching { svc.syncCurrentFcmToken(userDoc.uid, userDoc.role) }
-          }
-        }
+        scheduleFcmTokenSync(userDoc.uid, userDoc.role)
         _uiState.update {
           it.copy(
             sessionState = AuthSessionState.SignedIn(
@@ -424,12 +419,43 @@ class AuthViewModel(
     }
   }
 
+  /**
+   * Re-syncs the current authenticated user's FCM token (e.g. after granting notification permission
+   * or returning from App Notification Settings). Never runs while signed out.
+   */
+  fun syncNotificationToken() {
+    val current = _uiState.value.sessionState as? AuthSessionState.SignedIn ?: return
+    scheduleFcmTokenSync(current.profile.uid, current.profile.role)
+  }
+
+  private fun scheduleFcmTokenSync(uid: String, verifiedRole: String) {
+    val svc = notificationTokenService ?: return
+    val cleanUid = uid.trim()
+    if (cleanUid.isEmpty()) return
+    fcmSyncJob?.cancel()
+    fcmSyncJob = viewModelScope.launch {
+      val backoffs = longArrayOf(0L, 1_500L, 4_000L)
+      for (waitMs in backoffs) {
+        if (waitMs > 0L) delay(waitMs)
+        val result = runCatching { svc.syncCurrentFcmToken(cleanUid, verifiedRole) }
+          .getOrElse {
+            if (it is CancellationException) throw it
+            Result.failure(it)
+          }
+        if (result.isSuccess) return@launch
+      }
+    }
+  }
+
   fun signOut(context: Context, onComplete: () -> Unit = {}) {
+    fcmSyncJob?.cancel()
+    fcmSyncJob = null
     viewModelScope.launch {
       val currentUid = authRepository.currentUser?.uid
       if (!currentUid.isNullOrBlank()) {
         runCatching { notificationTokenService?.clearDeviceToken(currentUid) }
       }
+      com.example.firebase.FirestoreNotificationTokenService.clearLocalNotificationState(context)
       authRepository.signOut(context)
       _uiState.update {
         AuthUiState(sessionState = AuthSessionState.SignedOut)

@@ -378,6 +378,7 @@ fun AquaFlowNavHost(
               authenticatedUser = signedInProfile,
               onSignOut = requestSignOut,
               onSwitchRole = requestSignOut,
+              onNotificationPermissionGranted = { authViewModel?.syncNotificationToken() },
               onEditProfile = {
                 navController.navigate(NavRoutes.ROUTE_CUSTOMER_EDIT_PROFILE) {
                   launchSingleTop = true
@@ -777,6 +778,7 @@ fun AquaFlowNavHost(
             onSignOut = requestSignOut,
             pendingNotificationNav = pendingNotificationNav,
             onConsumeNotificationNav = onConsumeNotificationNav,
+            onNotificationPermissionGranted = { authViewModel?.syncNotificationToken() },
           )
         }
       } else if (profile != null) {
@@ -921,6 +923,7 @@ fun AquaFlowNavHost(
               onSignOut = requestSignOut,
               pendingNotificationNav = pendingNotificationNav,
               onConsumeNotificationNav = onConsumeNotificationNav,
+              onNotificationPermissionGranted = { authViewModel?.syncNotificationToken() },
             )
           }
         } else {

@@ -104,6 +104,13 @@ service cloud.firestore {
         && get(userDocPath(request.auth.uid)).data.accountStatus == 'active';
     }
 
+    function isCustomer() {
+      return isSignedIn()
+        && exists(userDocPath(request.auth.uid))
+        && get(userDocPath(request.auth.uid)).data.role == 'customer'
+        && get(userDocPath(request.auth.uid)).data.accountStatus == 'active';
+    }
+
     // -------------------------------------------------------------------------
     // VALIDATION BLUEPRINTS
     // -------------------------------------------------------------------------
@@ -840,6 +847,34 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['readFlag'])
         && incoming().readFlag is bool;
       allow delete: if false;
+    }
+
+    // Idempotency ledger written exclusively by Cloud Functions Admin SDK.
+    match /notificationEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    // Owner/Admin broadcast announcements delivered via Cloud Functions FCM trigger.
+    function isValidAnnouncement(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 500
+        && data.targetAudience in ['customers', 'riders', 'all']
+        && data.active is bool
+        && isOptionalString(data, 'createdBy', 128)
+        && isValidTimestamp(data.createdAt);
+    }
+
+    match /announcements/{announcementId} {
+      allow get, list: if isOwner()
+        || (isSignedIn() && resource.data.active == true && (
+          resource.data.targetAudience == 'all'
+          || (isCustomer() && resource.data.targetAudience == 'customers')
+          || (isRider() && resource.data.targetAudience == 'riders')
+        ));
+      allow create: if isOwner() && isValidId(announcementId) && isValidAnnouncement(incoming())
+        && incoming().createdBy == request.auth.uid;
+      allow update: if isOwner() && isValidId(announcementId) && isValidAnnouncement(incoming());
+      allow delete: if isOwner() && isValidId(announcementId);
     }
 
     // -------------------------------------------------------------------------

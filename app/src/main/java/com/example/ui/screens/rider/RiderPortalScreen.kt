@@ -96,6 +96,7 @@ fun RiderPortalScreen(
   modifier: Modifier = Modifier,
   pendingNotificationNav: PendingNotificationNav? = null,
   onConsumeNotificationNav: () -> Unit = {},
+  onNotificationPermissionGranted: () -> Unit = {},
 ) {
   val strings = LocalAppStrings.current
   val extended = AquaFlowThemeTokens.extended
@@ -145,7 +146,10 @@ fun RiderPortalScreen(
     return
   }
 
-  NotificationPermissionRequestEffect()
+  NotificationPermissionRequestEffect(
+    userId = userDoc.uid,
+    onPermissionGranted = onNotificationPermissionGranted,
+  )
 
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
   val deliveryFilter by viewModel.deliveryFilter.collectAsStateWithLifecycle()
@@ -187,6 +191,10 @@ fun RiderPortalScreen(
 
   LaunchedEffect(pendingNotificationNav) {
     val nav = pendingNotificationNav ?: return@LaunchedEffect
+    if (!NotificationRouter.matchesSession(userDoc.uid, userDoc.role, nav.recipientUid, nav.targetRole)) {
+      onConsumeNotificationNav()
+      return@LaunchedEffect
+    }
     if (nav.notificationId.isNotBlank()) {
       viewModel.markNotificationRead(nav.notificationId)
     }

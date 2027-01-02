@@ -1,5 +1,7 @@
 package com.example
 
+import android.Manifest
+import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -8,8 +10,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.components.LiveNotificationsDialog
+import com.example.components.NotificationDisabledBanner
+import com.example.components.NotificationPermissionExplanationDialog
+import com.example.components.formatNotificationCategoryLabel
+import com.example.firebase.AquaFirebaseMessagingService
 import com.example.firebase.FirestoreNotificationTokenService
 import com.example.firebase.NotificationChannels
+import com.example.firebase.NotificationPermissionState
 import com.example.firebase.NotificationRouter
 import com.example.firebase.PendingNotificationNav
 import com.example.models.BottleBalanceDoc
@@ -69,6 +76,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -133,13 +141,92 @@ class NotificationFlowTest {
     assertEquals(NotificationChannels.CHANNEL_PAYMENTS, NotificationChannels.channelForCategory("payments"))
     assertEquals(NotificationChannels.CHANNEL_ORDERS, NotificationChannels.channelForCategory("orders"))
     assertEquals(NotificationChannels.CHANNEL_DELIVERIES, NotificationChannels.channelForCategory("deliveries"))
+    assertEquals(NotificationChannels.CHANNEL_PAYMENTS, NotificationChannels.channelForCategory("billing"))
+    assertEquals(NotificationChannels.CHANNEL_PAYMENTS, NotificationChannels.channelForCategory("cash_collections"))
+    assertEquals(NotificationChannels.CHANNEL_PAYMENTS, NotificationChannels.channelForCategory("reminders"))
+    assertEquals(NotificationChannels.CHANNEL_ANNOUNCEMENTS, NotificationChannels.channelForCategory("announcements"))
+    assertEquals(NotificationChannels.CHANNEL_ALERTS, NotificationChannels.channelForCategory("stock"))
     assertEquals(NotificationChannels.CHANNEL_ALERTS, NotificationChannels.channelForCategory("unknown"))
+
+    assertEquals(
+      androidx.core.app.NotificationCompat.PRIORITY_DEFAULT,
+      NotificationChannels.priorityForChannel(NotificationChannels.CHANNEL_PAYMENTS),
+    )
+    assertEquals(
+      androidx.core.app.NotificationCompat.PRIORITY_DEFAULT,
+      NotificationChannels.priorityForChannel(NotificationChannels.CHANNEL_ANNOUNCEMENTS),
+    )
+    assertEquals(
+      androidx.core.app.NotificationCompat.PRIORITY_HIGH,
+      NotificationChannels.priorityForChannel(NotificationChannels.CHANNEL_URGENT),
+    )
 
     val context = ApplicationProvider.getApplicationContext<Context>()
     val firstId = FirestoreNotificationTokenService.getOrCreateDeviceId(context)
     val secondId = FirestoreNotificationTokenService.getOrCreateDeviceId(context)
     assertTrue(firstId.isNotBlank())
     assertEquals(firstId, secondId)
+  }
+
+  @Test
+  fun notificationRouter_guardsSessionAndResolvesExpandedCategories() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val nav = PendingNotificationNav(
+      notificationId = "n_stock_1",
+      category = "stock",
+      eventType = "stock_low_alert",
+      relatedId = "stk_20270102",
+      targetRole = "owner",
+      targetTab = "stock",
+      recipientUid = "owner_1",
+    )
+    val parsed = NotificationRouter.fromIntent(NotificationRouter.toLaunchIntent(context, nav))
+    assertEquals("owner_1", parsed?.recipientUid)
+    assertEquals(OwnerConsoleTab.STOCK, NotificationRouter.resolveOwnerTab("stock", "stock"))
+    assertEquals(OwnerConsoleTab.HANDOVER, NotificationRouter.resolveOwnerTab("cash_collections", "cash_collections"))
+    assertEquals(OwnerConsoleTab.BILLING, NotificationRouter.resolveOwnerTab("reminders", "reminders"))
+    assertEquals(OwnerConsoleTab.DASHBOARD, NotificationRouter.resolveOwnerTab("announcements", "announcements"))
+    assertEquals(RiderTab.DASHBOARD, NotificationRouter.resolveRiderTab("announcements", "announcements"))
+    assertEquals(CustomerTab.HOME, NotificationRouter.resolveCustomerTab("announcements", "announcements"))
+    assertEquals(CustomerTab.PAYMENTS, NotificationRouter.resolveCustomerTab("reminders", "reminders"))
+
+    // Session mismatch guards
+    assertFalse(NotificationRouter.matchesSession(null, "customer", "c1", "customer"))
+    assertFalse(NotificationRouter.matchesSession("c2", "customer", "c1", "customer"))
+    assertFalse(NotificationRouter.matchesSession("r1", "rider", "r1", "owner"))
+    assertTrue(NotificationRouter.matchesSession("c1", "customer", "c1", "customer"))
+    assertTrue(NotificationRouter.matchesSession("adm1", "admin", "adm1", "owner"))
+    assertTrue(NotificationRouter.matchesSession("r1", "rider", "r1", "all"))
+
+    // Labels
+    assertEquals("Stock", formatNotificationCategoryLabel("stock"))
+    assertEquals("Announcement", formatNotificationCategoryLabel("announcements"))
+    assertEquals("Collection", formatNotificationCategoryLabel("cash_collections"))
+    assertEquals("Reminder", formatNotificationCategoryLabel("reminders"))
+  }
+
+  @Test
+  fun messagingService_deduplicatesWithinWindowAndClearsOnLogout() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    AquaFirebaseMessagingService.clearRecentCache(context)
+
+    val t0 = 1_000_000L
+    assertFalse(AquaFirebaseMessagingService.shouldSkipDuplicate(context, "notif_dup_1", t0))
+    assertTrue(AquaFirebaseMessagingService.shouldSkipDuplicate(context, "notif_dup_1", t0 + 30_000L))
+    // After 5-minute deduplication window expires, allow again
+    assertFalse(AquaFirebaseMessagingService.shouldSkipDuplicate(context, "notif_dup_1", t0 + 6 * 60_000L))
+
+    // Logout cleanup wipes cached role/token and dedup state
+    val prefs = context.getSharedPreferences("aquaflow_fcm_prefs", Context.MODE_PRIVATE)
+    prefs.edit()
+      .putString("last_known_app_role", "rider")
+      .putString("last_known_fcm_token", "fake_test_token_1234567890")
+      .apply()
+    FirestoreNotificationTokenService.clearLocalNotificationState(context)
+
+    assertNull(prefs.getString("last_known_app_role", null))
+    assertNull(prefs.getString("last_known_fcm_token", null))
+    assertFalse(AquaFirebaseMessagingService.shouldSkipDuplicate(context, "notif_dup_1", t0 + 6 * 60_000L + 1000L))
   }
 
   @Test
@@ -451,5 +538,133 @@ class NotificationFlowTest {
     composeTestRule.onNodeWithTag("rider_urgent_card_urg_22").assertIsDisplayed()
     composeTestRule.onNodeWithTag("rider_urgent_out_urg_22").performClick()
     assertEquals("out_for_delivery", transition)
+  }
+
+  @Test
+  fun notificationPermissionState_handlesFirstTimeGrantedDeniedAndPerUidOnboarding() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val shadowApp = Shadows.shadowOf(context as Application)
+    NotificationPermissionState.clearForTest(context)
+
+    // Denied initially: first-time dialog shows for a signed-in user, skipped for blank UID
+    shadowApp.denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    assertFalse(NotificationPermissionState.isPermissionGranted(context))
+    assertFalse(NotificationPermissionState.shouldShowOnboardingDialog(context, ""))
+    assertTrue(NotificationPermissionState.shouldShowOnboardingDialog(context, "cust_1"))
+    assertFalse(NotificationPermissionState.hasRequestedSystemPermission(context))
+
+    // Dismissing or completing onboarding stops repeat prompts for cust_1, not for cust_2
+    NotificationPermissionState.markOnboardingCompleted(context, "cust_1")
+    NotificationPermissionState.markSystemPermissionRequested(context)
+    assertFalse(NotificationPermissionState.shouldShowOnboardingDialog(context, "cust_1"))
+    assertTrue(NotificationPermissionState.hasRequestedSystemPermission(context))
+    assertTrue(NotificationPermissionState.shouldShowOnboardingDialog(context, "cust_2"))
+
+    // Once granted, onboarding dialog and settings redirect are both skipped
+    shadowApp.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    assertTrue(NotificationPermissionState.isPermissionGranted(context))
+    assertFalse(NotificationPermissionState.shouldShowOnboardingDialog(context, "cust_2"))
+    assertFalse(NotificationPermissionState.shouldOpenSettingsDirectly(context))
+  }
+
+  @Test
+  fun notificationPermissionDialog_triggersEnableAndDismissActions() {
+    var enabledClicked = false
+    var dismissed = false
+
+    composeTestRule.setContent {
+      AquaFlowTheme {
+        NotificationPermissionExplanationDialog(
+          openSettingsDirectly = false,
+          onEnableClick = { enabledClicked = true },
+          onDismiss = { dismissed = true },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("notif_perm_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("notif_perm_enable_button").performClick()
+    composeTestRule.onNodeWithTag("notif_perm_not_now_button").performClick()
+    assertTrue(enabledClicked)
+    assertTrue(dismissed)
+  }
+
+  @Test
+  fun notificationDisabledBanner_triggersOpenSettingsAction() {
+    var settingsOpened = false
+
+    composeTestRule.setContent {
+      AquaFlowTheme {
+        NotificationDisabledBanner(
+          onOpenSettings = { settingsOpened = true },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("notif_disabled_banner").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("notif_disabled_open_settings_button").performClick()
+    assertTrue(settingsOpened)
+  }
+
+  @Test
+  fun notificationTokenCache_bindsRoleToUidAndClearsOnAccountSwitch() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    FirestoreNotificationTokenService.clearLocalNotificationState(context)
+
+    // Pre-login token refresh caches token safely without assigning a role
+    FirestoreNotificationTokenService.cacheLastToken(context, "fcm_tok_prelogin_123456")
+    assertEquals("fcm_tok_prelogin_123456", FirestoreNotificationTokenService.getLastCachedToken(context))
+    assertNull(FirestoreNotificationTokenService.getCachedRoleForUid(context, "admin_1"))
+
+    // Binding role to admin_1 must not leak to cust_2 during account switch
+    FirestoreNotificationTokenService.cacheLastKnownRole(context, "ADMIN", uid = "admin_1")
+    assertEquals("admin", FirestoreNotificationTokenService.getCachedRoleForUid(context, "admin_1"))
+    assertNull(FirestoreNotificationTokenService.getCachedRoleForUid(context, "cust_2"))
+
+    // Verify all 4 role values normalize properly
+    FirestoreNotificationTokenService.cacheLastKnownRole(context, "owner", uid = "owner_1")
+    assertEquals("owner", FirestoreNotificationTokenService.getCachedRoleForUid(context, "owner_1"))
+    FirestoreNotificationTokenService.cacheLastKnownRole(context, "rider", uid = "rider_1")
+    assertEquals("rider", FirestoreNotificationTokenService.getCachedRoleForUid(context, "rider_1"))
+    FirestoreNotificationTokenService.cacheLastKnownRole(context, "customer", uid = "cust_1")
+    assertEquals("customer", FirestoreNotificationTokenService.getCachedRoleForUid(context, "cust_1"))
+
+    // Logout clears cached uid, role, and token while keeping deviceId stable
+    val deviceIdBefore = FirestoreNotificationTokenService.getOrCreateDeviceId(context)
+    FirestoreNotificationTokenService.clearLocalNotificationState(context)
+    assertNull(FirestoreNotificationTokenService.getLastCachedToken(context))
+    assertNull(FirestoreNotificationTokenService.getCachedRoleForUid(context, "cust_1"))
+    assertEquals(deviceIdBefore, FirestoreNotificationTokenService.getOrCreateDeviceId(context))
+  }
+
+  @Test
+  fun messagingService_fallbackDedupKey_handlesDelimitersSafely() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    AquaFirebaseMessagingService.clearRecentCache(context)
+
+    val keyFromId = AquaFirebaseMessagingService.buildDedupKey(
+      notificationId = "n_42",
+      messageId = "msg_99",
+      title = "Order Update",
+      body = "Delivered",
+      relatedId = "ord_1",
+      eventType = "order_delivered",
+    )
+    assertEquals("n_42", keyFromId)
+
+    val fallbackKey = AquaFirebaseMessagingService.buildDedupKey(
+      notificationId = "",
+      messageId = null,
+      title = "Order: #104; Ready",
+      body = "Time: 10:30 AM; Rider assigned",
+      relatedId = "ord_104",
+      eventType = "order_assigned",
+    )
+    assertTrue(fallbackKey.startsWith("Order: #104; Ready|"))
+
+    val t0 = 2_000_000L
+    assertFalse(AquaFirebaseMessagingService.shouldSkipDuplicate(context, fallbackKey, t0))
+    assertTrue(AquaFirebaseMessagingService.shouldSkipDuplicate(context, fallbackKey, t0 + 15_000L))
+    assertFalse(AquaFirebaseMessagingService.shouldSkipDuplicate(context, fallbackKey, t0 + 6 * 60_000L))
   }
 }

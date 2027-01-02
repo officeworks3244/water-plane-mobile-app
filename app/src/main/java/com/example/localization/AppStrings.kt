@@ -1155,6 +1155,17 @@ interface AppStrings {
   val invalidDateFormatError: String
   val invalidAmountRangeError: String
   val saveCollectionCta: String
+  val notifPermTitle: String
+  val notifPermSubtitle: String
+  val notifPermOrdersItem: String
+  val notifPermDeliveryItem: String
+  val notifPermPaymentItem: String
+  val notifPermAlertsItem: String
+  val notifPermEnableCta: String
+  val notifPermNotNowCta: String
+  val notifPermOpenSettingsCta: String
+  val notifPermDisabledBannerTitle: String
+  val notifPermDisabledBannerSubtitle: String
 
   fun byStringRes(@StringRes id: Int): String? = when (id) {
     R.string.app_name -> appName

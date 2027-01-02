@@ -422,6 +422,41 @@ export async function handleOrderUpdated(
         },
       }),
     );
+    if (beforeRiderId) {
+      results.push(
+        await dispatchNotifications(adapter, {
+          eventKey: `order_rider_removed_${orderId}_${beforeRiderId}_${tsKey}`,
+          recipientUids: [beforeRiderId],
+          title: `Delivery Reassigned (#${shortRef})`,
+          body: `Order #${shortRef} (${qty} bottle(s)) has been removed from your route.`,
+          category: "orders",
+          eventType: "order_reassigned_away",
+          relatedId: orderId,
+          relatedCollection: "orders",
+          targetRole: "rider",
+          targetTab: "deliveries",
+          androidChannelId: "aquaflow_deliveries",
+          highPriority: true,
+        }),
+      );
+    }
+  } else if (beforeRiderId && !afterRiderId) {
+    results.push(
+      await dispatchNotifications(adapter, {
+        eventKey: `order_rider_unassigned_${orderId}_${beforeRiderId}_${tsKey}`,
+        recipientUids: [beforeRiderId],
+        title: `Assignment Removed (#${shortRef})`,
+        body: `Order #${shortRef} (${qty} bottle(s)) was unassigned from your route.`,
+        category: "orders",
+        eventType: "order_unassigned_rider",
+        relatedId: orderId,
+        relatedCollection: "orders",
+        targetRole: "rider",
+        targetTab: "deliveries",
+        androidChannelId: "aquaflow_deliveries",
+        highPriority: true,
+      }),
+    );
   } else if (afterRiderId && afterNotes !== beforeNotes) {
     results.push(
       await dispatchNotifications(adapter, {
@@ -577,6 +612,41 @@ export async function handleDeliveryUpdated(
         highPriority: true,
       }),
     );
+    if (beforeRiderId) {
+      results.push(
+        await dispatchNotifications(adapter, {
+          eventKey: `delivery_reassigned_away_${deliveryId}_${beforeRiderId}_${tsKey}`,
+          recipientUids: [beforeRiderId],
+          title: "Delivery Stop Reassigned",
+          body: `Delivery stop for ${customerName} has been removed from your route.`,
+          category: "deliveries",
+          eventType: "delivery_reassigned_away",
+          relatedId: deliveryId,
+          relatedCollection: "deliveries",
+          targetRole: "rider",
+          targetTab: "deliveries",
+          androidChannelId: "aquaflow_deliveries",
+          highPriority: true,
+        }),
+      );
+    }
+  } else if (beforeRiderId && !afterRiderId) {
+    results.push(
+      await dispatchNotifications(adapter, {
+        eventKey: `delivery_unassigned_${deliveryId}_${beforeRiderId}_${tsKey}`,
+        recipientUids: [beforeRiderId],
+        title: "Delivery Stop Removed",
+        body: `Delivery stop for ${customerName} was unassigned from your route.`,
+        category: "deliveries",
+        eventType: "delivery_unassigned_rider",
+        relatedId: deliveryId,
+        relatedCollection: "deliveries",
+        targetRole: "rider",
+        targetTab: "deliveries",
+        androidChannelId: "aquaflow_deliveries",
+        highPriority: true,
+      }),
+    );
   }
 
   if (afterStatus !== beforeStatus) {
@@ -603,6 +673,9 @@ export async function handleDeliveryUpdated(
       } else if (afterStatus === "missed") {
         title = `Delivery Missed / Failed (#${shortRef})`;
         body = `Delivery could not be completed${failedReason ? `: ${failedReason}` : "."}`;
+      } else if (afterStatus === "cancelled") {
+        title = `Delivery Cancelled (#${shortRef})`;
+        body = `Your delivery #${shortRef} has been cancelled.`;
       }
 
       results.push(
@@ -669,6 +742,23 @@ export async function handleDeliveryUpdated(
           targetRole: "owner",
           targetTab: "deliveries",
           androidChannelId: "aquaflow_alerts",
+          highPriority: true,
+        }),
+      );
+    } else if (afterStatus === "cancelled" && afterRiderId) {
+      results.push(
+        await dispatchNotifications(adapter, {
+          eventKey: `delivery_cancelled_rider_${deliveryId}_${tsKey}`,
+          recipientUids: [afterRiderId],
+          title: `Delivery Cancelled (#${shortRef})`,
+          body: `Assigned stop for ${customerName} was cancelled.`,
+          category: "deliveries",
+          eventType: "delivery_cancelled_rider",
+          relatedId: deliveryId,
+          relatedCollection: "deliveries",
+          targetRole: "rider",
+          targetTab: "deliveries",
+          androidChannelId: "aquaflow_deliveries",
           highPriority: true,
         }),
       );
@@ -1019,6 +1109,41 @@ export async function handleCustomerUpdated(
         highPriority: false,
       }),
     );
+    if (beforeRider) {
+      results.push(
+        await dispatchNotifications(adapter, {
+          eventKey: `customer_rider_removed_${customerId}_${beforeRider}_${tsKey}`,
+          recipientUids: [beforeRider],
+          title: "Customer Removed from Route",
+          body: `${fullName}${area ? ` (${area})` : ""} has been reassigned away from your route.`,
+          category: "customers",
+          eventType: "customer_removed_rider",
+          relatedId: customerId,
+          relatedCollection: "customers",
+          targetRole: "rider",
+          targetTab: "dashboard",
+          androidChannelId: "aquaflow_deliveries",
+          highPriority: false,
+        }),
+      );
+    }
+  } else if (beforeRider && !afterRider) {
+    results.push(
+      await dispatchNotifications(adapter, {
+        eventKey: `customer_rider_unassigned_${customerId}_${beforeRider}_${tsKey}`,
+        recipientUids: [beforeRider],
+        title: "Customer Removed from Route",
+        body: `${fullName}${area ? ` (${area})` : ""} is no longer assigned to your route.`,
+        category: "customers",
+        eventType: "customer_removed_rider",
+        relatedId: customerId,
+        relatedCollection: "customers",
+        targetRole: "rider",
+        targetTab: "dashboard",
+        androidChannelId: "aquaflow_deliveries",
+        highPriority: false,
+      }),
+    );
   }
 
   return results;
@@ -1035,14 +1160,35 @@ export async function handleRiderAssignmentChanged(
   const afterRider = str(after, "riderId");
   const beforeActive = before?.active;
   const afterActive = after.active;
-  if (!afterRider || (afterRider === beforeRider && beforeActive === afterActive)) {
+  if (afterRider === beforeRider && beforeActive === afterActive) {
     return null;
   }
-  if (afterActive === false) return null;
 
   const customerId = str(after, "customerId");
   const customer = await resolveCustomerLabel(adapter, customerId);
   const tsKey = timestampToken(after);
+
+  if (afterActive === false || (beforeRider && beforeRider !== afterRider)) {
+    if (beforeRider) {
+      await dispatchNotifications(adapter, {
+        eventKey: `assignment_removed_${assignmentId}_${beforeRider}_${tsKey}`,
+        recipientUids: [beforeRider],
+        title: "Customer Removed from Route",
+        body: `${customer.name}${customer.area ? ` · ${customer.area}` : ""} was removed from your delivery route.`,
+        category: "customers",
+        eventType: "rider_assignment_removed",
+        relatedId: assignmentId,
+        relatedCollection: "customerRiderAssignments",
+        targetRole: "rider",
+        targetTab: "dashboard",
+        androidChannelId: "aquaflow_deliveries",
+        highPriority: false,
+      });
+    }
+    if (afterActive === false) return null;
+  }
+
+  if (!afterRider) return null;
 
   return dispatchNotifications(adapter, {
     eventKey: `assignment_${assignmentId}_${afterRider}_${tsKey}`,
@@ -1127,6 +1273,244 @@ export async function handleCashHandoverChanged(
         relatedCollection: "riderCashHandovers",
         targetRole: "rider",
         targetTab: "duty",
+        androidChannelId: "aquaflow_payments",
+        highPriority: false,
+      }),
+    );
+  }
+
+  return results;
+}
+
+export async function handleCashCollectionCreated(
+  adapter: NotificationStorageAdapter,
+  colId: string,
+  data: DocData,
+): Promise<DispatchResult | null> {
+  if (!data) return null;
+  const ownerIds = await adapter.getActiveOwnerAdminUids();
+  if (ownerIds.length === 0) return null;
+  const customerName = str(data, "customerDisplayName") || "Customer";
+  const amount = num(data, "amountReceived", 0);
+  const method = formatReadableStatus(str(data, "paymentMethod") || "cash");
+  const colType = str(data, "collectionType") === "monthly_bill" ? "monthly bill" : "daily sale";
+
+  return dispatchNotifications(adapter, {
+    eventKey: `cash_collection_created_${colId}`,
+    recipientUids: ownerIds,
+    title: `Payment Collected (${formatPkr(amount)})`,
+    body: `${method} payment logged for ${customerName} (${colType}).`,
+    category: "cash_collections",
+    eventType: "cash_collection_created",
+    relatedId: colId,
+    relatedCollection: "cashCollections",
+    targetRole: "owner",
+    targetTab: "handover",
+    androidChannelId: "aquaflow_payments",
+    highPriority: false,
+  });
+}
+
+export async function handleCashCollectionUpdated(
+  adapter: NotificationStorageAdapter,
+  colId: string,
+  before: DocData,
+  after: DocData,
+): Promise<DispatchResult | null> {
+  if (!after) return null;
+  const beforeStatus = str(before, "status");
+  const afterStatus = str(after, "status");
+  if (beforeStatus === afterStatus || afterStatus !== "flagged") return null;
+
+  const ownerIds = await adapter.getActiveOwnerAdminUids();
+  const customerName = str(after, "customerDisplayName") || "Customer";
+  const amount = num(after, "amountReceived", 0);
+  const tsKey = timestampToken(after);
+
+  return dispatchNotifications(adapter, {
+    eventKey: `cash_collection_flagged_${colId}_${tsKey}`,
+    recipientUids: ownerIds,
+    title: "Payment Collection Flagged",
+    body: `Collection of ${formatPkr(amount)} for ${customerName} requires review.`,
+    category: "cash_collections",
+    eventType: "cash_collection_flagged",
+    relatedId: colId,
+    relatedCollection: "cashCollections",
+    targetRole: "owner",
+    targetTab: "handover",
+    androidChannelId: "aquaflow_alerts",
+    highPriority: true,
+  });
+}
+
+export async function handleDailyStockRecordWritten(
+  adapter: NotificationStorageAdapter,
+  recordId: string,
+  before: DocData,
+  after: DocData,
+): Promise<DispatchResult[]> {
+  if (!after) return [];
+  const results: DispatchResult[] = [];
+  const filledBottles = num(after, "filledBottles", -1);
+  const damagedBottles = num(after, "damagedBottles", 0);
+  const beforeDamaged = num(before, "damagedBottles", 0);
+  const beforeFilled = num(before, "filledBottles", -1);
+  const recordDate = str(after, "recordDate") || recordId;
+  const tsKey = timestampToken(after);
+
+  const settings = await adapter.getDocument("plantSettings", "config");
+  const threshold = num(settings ?? undefined, "lowStockThreshold", 20);
+
+  const isLowStockNow = filledBottles >= 0 && filledBottles <= threshold;
+  const wasLowStock = before && beforeFilled >= 0 && beforeFilled <= threshold;
+  const shouldNotifyLowStock = isLowStockNow && (!wasLowStock || beforeFilled !== filledBottles);
+
+  const hasNewDamaged = damagedBottles > beforeDamaged && damagedBottles > 0;
+  if (!shouldNotifyLowStock && !hasNewDamaged) return [];
+
+  const ownerIds = await adapter.getActiveOwnerAdminUids();
+  if (ownerIds.length === 0) return [];
+
+  if (shouldNotifyLowStock) {
+    const isEmpty = filledBottles === 0;
+    results.push(
+      await dispatchNotifications(adapter, {
+        eventKey: `stock_low_${recordId}_${filledBottles}_${recordDate}`,
+        recipientUids: ownerIds,
+        title: isEmpty ? "Critical: Full Bottle Stock Empty" : `Low Bottle Stock (${filledBottles} Left)`,
+        body: `Filled stock on ${recordDate} is ${filledBottles} bottle(s) (threshold: ${threshold}).`,
+        category: "stock",
+        eventType: isEmpty ? "stock_shortage_critical" : "stock_low_alert",
+        relatedId: recordId,
+        relatedCollection: "dailyStockRecords",
+        targetRole: "owner",
+        targetTab: "stock",
+        androidChannelId: "aquaflow_alerts",
+        highPriority: true,
+      }),
+    );
+  }
+
+  if (hasNewDamaged) {
+    results.push(
+      await dispatchNotifications(adapter, {
+        eventKey: `stock_damaged_${recordId}_${damagedBottles}_${tsKey}`,
+        recipientUids: ownerIds,
+        title: `Inventory Discrepancy (${damagedBottles} Damaged)`,
+        body: `Damaged bottles updated to ${damagedBottles} for ${recordDate}. Review daily stock.`,
+        category: "stock",
+        eventType: "stock_discrepancy",
+        relatedId: recordId,
+        relatedCollection: "dailyStockRecords",
+        targetRole: "owner",
+        targetTab: "stock",
+        androidChannelId: "aquaflow_alerts",
+        highPriority: true,
+      }),
+    );
+  }
+
+  return results;
+}
+
+export async function handleAnnouncementCreated(
+  adapter: NotificationStorageAdapter,
+  announcementId: string,
+  data: DocData,
+): Promise<DispatchResult[]> {
+  if (!data || data.active === false) return [];
+  const title = str(data, "title") || "AquaFlow Announcement";
+  const body = str(data, "body") || str(data, "message");
+  if (!body) return [];
+
+  const audience = str(data, "targetAudience", "all").toLowerCase();
+  const results: DispatchResult[] = [];
+
+  if (audience === "customers" || audience === "all") {
+    const customerUids = await adapter.getActiveCustomerUids();
+    if (customerUids.length > 0) {
+      results.push(
+        await dispatchNotifications(adapter, {
+          eventKey: `announcement_${announcementId}_customers`,
+          recipientUids: customerUids,
+          title,
+          body,
+          category: "announcements",
+          eventType: "announcement_broadcast",
+          relatedId: announcementId,
+          relatedCollection: "announcements",
+          targetRole: "customer",
+          targetTab: "home",
+          androidChannelId: "aquaflow_announcements",
+          highPriority: false,
+        }),
+      );
+    }
+  }
+
+  if (audience === "riders" || audience === "all") {
+    const riderUids = await adapter.getActiveRiderUids();
+    if (riderUids.length > 0) {
+      results.push(
+        await dispatchNotifications(adapter, {
+          eventKey: `announcement_${announcementId}_riders`,
+          recipientUids: riderUids,
+          title,
+          body,
+          category: "announcements",
+          eventType: "announcement_broadcast",
+          relatedId: announcementId,
+          relatedCollection: "announcements",
+          targetRole: "rider",
+          targetTab: "dashboard",
+          androidChannelId: "aquaflow_announcements",
+          highPriority: false,
+        }),
+      );
+    }
+  }
+
+  return results;
+}
+
+export async function handleSendOutstandingPaymentReminders(
+  adapter: NotificationStorageAdapter,
+  dateKey: string,
+): Promise<DispatchResult[]> {
+  const unpaidBills = await adapter.getUnpaidMonthlyBills();
+  const results: DispatchResult[] = [];
+
+  for (const bill of unpaidBills) {
+    const data = bill.data;
+    const customerId = str(data, "customerId");
+    if (!customerId) continue;
+
+    const status = str(data, "status").toLowerCase();
+    const total = num(data, "finalPayableAmount", num(data, "totalAmount", 0));
+    const paid = num(data, "paidAmount", 0);
+    const remaining = num(data, "remainingAmount", Math.max(0, total - paid));
+    if (remaining <= 0) continue;
+
+    const billingMonth = str(data, "billingMonth") || "current period";
+    const dueDate = str(data, "dueDate");
+    const isOverdue = status === "overdue" || (dueDate.length >= 10 && dueDate < dateKey);
+    if (!isOverdue && status !== "issued") continue;
+
+    // Remind issued bills only when dueDate is reached or overdue; never spam early bills daily.
+    if (!isOverdue && (!dueDate || dueDate > dateKey)) continue;
+
+    results.push(
+      await dispatchNotifications(adapter, {
+        eventKey: `bill_reminder_${bill.id}_${dateKey}`,
+        recipientUids: [customerId],
+        title: isOverdue ? "Overdue Bill Reminder" : "Monthly Bill Payment Reminder",
+        body: `Outstanding balance of ${formatPkr(remaining)} for ${billingMonth}${dueDate ? ` (due ${dueDate})` : ""}.`,
+        category: "reminders",
+        eventType: isOverdue ? "bill_overdue_reminder" : "bill_due_reminder",
+        relatedId: bill.id,
+        relatedCollection: "monthlyBills",
+        targetRole: "customer",
+        targetTab: "payments",
         androidChannelId: "aquaflow_payments",
         highPriority: false,
       }),

@@ -93,6 +93,38 @@ function createFirestoreNotificationAdapter(db, messaging) {
             }
             return Array.from(uids);
         },
+        async getActiveCustomerUids() {
+            const uids = new Set();
+            const snap = await db
+                .collection("customers")
+                .where("accountStatus", "==", "active")
+                .get();
+            for (const doc of snap.docs) {
+                uids.add(doc.id);
+            }
+            return Array.from(uids);
+        },
+        async getActiveRiderUids() {
+            const uids = new Set();
+            const snap = await db
+                .collection("riders")
+                .where("accountStatus", "==", "active")
+                .get();
+            for (const doc of snap.docs) {
+                uids.add(doc.id);
+            }
+            return Array.from(uids);
+        },
+        async getUnpaidMonthlyBills() {
+            const snap = await db
+                .collection("monthlyBills")
+                .where("status", "in", ["issued", "overdue"])
+                .get();
+            return snap.docs.map((doc) => ({
+                id: doc.id,
+                data: doc.data(),
+            }));
+        },
         async getDocument(collection, id) {
             if (!id)
                 return null;
@@ -102,26 +134,36 @@ function createFirestoreNotificationAdapter(db, messaging) {
         async sendMulticast(tokens, notification, data, channelId, highPriority) {
             if (tokens.length === 0)
                 return [];
-            const response = await messaging.sendEachForMulticast({
-                tokens,
-                notification,
-                data,
-                android: {
-                    priority: highPriority ? "high" : "normal",
-                    notification: {
-                        channelId,
-                        title: notification.title,
-                        body: notification.body,
-                        clickAction: "OPEN_AQUAFLOW_NOTIFICATION",
-                        priority: highPriority ? "high" : "default",
+            const MAX_FCM_MULTICAST = 500;
+            const results = [];
+            for (let offset = 0; offset < tokens.length; offset += MAX_FCM_MULTICAST) {
+                const chunk = tokens.slice(offset, offset + MAX_FCM_MULTICAST);
+                const response = await messaging.sendEachForMulticast({
+                    tokens: chunk,
+                    notification,
+                    data,
+                    android: {
+                        priority: highPriority ? "high" : "normal",
+                        notification: {
+                            channelId,
+                            title: notification.title,
+                            body: notification.body,
+                            sound: "default",
+                            clickAction: "OPEN_AQUAFLOW_NOTIFICATION",
+                            priority: highPriority ? "high" : "default",
+                        },
                     },
-                },
-            });
-            return response.responses.map((res, idx) => ({
-                token: tokens[idx],
-                success: res.success,
-                errorCode: res.error?.code,
-            }));
+                });
+                for (let i = 0; i < response.responses.length; i++) {
+                    const res = response.responses[i];
+                    results.push({
+                        token: chunk[i],
+                        success: res.success,
+                        errorCode: res.error?.code,
+                    });
+                }
+            }
+            return results;
         },
     };
 }
@@ -165,6 +207,7 @@ async function dispatchNotifications(adapter, input) {
         const notificationId = sanitizeId(`${safeEventKey}_${uid}`);
         const dataMap = {
             notificationId,
+            recipientUid: uid,
             category: input.category,
             eventType: input.eventType,
             relatedId: input.relatedId,
@@ -175,37 +218,43 @@ async function dispatchNotifications(adapter, input) {
             body,
             ...(input.extraData || {}),
         };
-        await adapter.createNotificationDoc(notificationId, {
-            userId: uid,
-            title,
-            body,
-            category: input.category,
-            eventType: input.eventType,
-            relatedId: input.relatedId,
-            relatedCollection: input.relatedCollection,
-            targetRole: input.targetRole,
-            targetTab: input.targetTab,
-            data: dataMap,
-            readFlag: false,
-        });
-        createdNotifications += 1;
-        const tokenRecords = await adapter.getActiveTokens(uid);
-        if (tokenRecords.length === 0)
-            continue;
-        const tokenStrings = tokenRecords.map((r) => r.token);
-        const sendResults = await adapter.sendMulticast(tokenStrings, { title, body }, dataMap, input.androidChannelId, input.highPriority !== false);
-        for (let i = 0; i < sendResults.length; i++) {
-            const result = sendResults[i];
-            if (result.success) {
-                sentPushCount += 1;
-            }
-            else if (result.errorCode && INVALID_TOKEN_CODES.has(result.errorCode)) {
-                const record = tokenRecords[i];
-                if (record) {
-                    await adapter.deactivateOrDeleteToken(uid, record.deviceId);
-                    cleanedTokenCount += 1;
+        try {
+            await adapter.createNotificationDoc(notificationId, {
+                userId: uid,
+                recipientUid: uid,
+                title,
+                body,
+                category: input.category,
+                eventType: input.eventType,
+                relatedId: input.relatedId,
+                relatedCollection: input.relatedCollection,
+                targetRole: input.targetRole,
+                targetTab: input.targetTab,
+                data: dataMap,
+                readFlag: false,
+            });
+            createdNotifications += 1;
+            const tokenRecords = await adapter.getActiveTokens(uid);
+            if (tokenRecords.length === 0)
+                continue;
+            const tokenStrings = tokenRecords.map((r) => r.token);
+            const sendResults = await adapter.sendMulticast(tokenStrings, { title, body }, dataMap, input.androidChannelId, input.highPriority !== false);
+            for (let i = 0; i < sendResults.length; i++) {
+                const result = sendResults[i];
+                if (result.success) {
+                    sentPushCount += 1;
+                }
+                else if (result.errorCode && INVALID_TOKEN_CODES.has(result.errorCode)) {
+                    const record = tokenRecords[i];
+                    if (record) {
+                        await adapter.deactivateOrDeleteToken(uid, record.deviceId);
+                        cleanedTokenCount += 1;
+                    }
                 }
             }
+        }
+        catch (err) {
+            console.error(`Notification dispatch failed for event=${safeEventKey}, uid=${uid}`, err);
         }
     }
     return {

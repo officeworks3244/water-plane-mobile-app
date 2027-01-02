@@ -23,11 +23,15 @@ import {
 } from "./billing/monthlyBilling";
 import { createFirestoreNotificationAdapter, dispatchNotifications } from "./notifications/service";
 import {
+  handleAnnouncementCreated,
+  handleCashCollectionCreated,
+  handleCashCollectionUpdated,
   handleCashHandoverChanged,
   handleComplaintCreated,
   handleComplaintUpdated,
   handleCustomerCreated,
   handleCustomerUpdated,
+  handleDailyStockRecordWritten,
   handleDeliveryCreated,
   handleDeliveryUpdated,
   handleMonthlyBillChanged,
@@ -38,6 +42,7 @@ import {
   handlePaymentSubmissionUpdated,
   handleRiderAssignmentChanged,
   handleRiderUpdated,
+  handleSendOutstandingPaymentReminders,
   handleUrgentRequestCreated,
   handleUrgentRequestUpdated,
 } from "./notifications/handlers";
@@ -306,12 +311,17 @@ export const runMonthlyBillingNow = onCall(async (request) => {
  * All recipient validation and FCM dispatch happens server-side.
  */
 export const sendCustomCustomerNotification = onCall(
-  { timeoutSeconds: 540, memory: "512MiB" },
+  { region: "us-central1", timeoutSeconds: 540, memory: "512MiB" },
   async (request) => {
     const actor = await requireActiveOwnerOrAdmin(request.auth);
     const permissions = (actor.permissions as Record<string, unknown> | undefined) || {};
-    if (actor.role !== "owner" && permissions.customers !== true && permissions.dashboard !== true) {
-      throw new HttpsError("permission-denied", "Customer management permission is required.");
+    if (
+      actor.role !== "owner" &&
+      permissions.customers !== true &&
+      permissions.dashboard !== true &&
+      permissions.notifications !== true
+    ) {
+      throw new HttpsError("permission-denied", "Customer management or notification permission is required.");
     }
 
     const data = (request.data || {}) as Record<string, unknown>;
@@ -341,7 +351,18 @@ export const sendCustomCustomerNotification = onCall(
       if (!snap.exists) continue;
       const customer = snap.data() || {};
       const status = String(customer.accountStatus || customer.status || "").trim().toLowerCase();
-      if (customer.isActive === false || status === "inactive" || status === "disabled" || status === "deactivated") continue;
+      if (
+        customer.isActive === false ||
+        customer.deleted === true ||
+        customer.isDeleted === true ||
+        status === "inactive" ||
+        status === "disabled" ||
+        status === "deactivated" ||
+        status === "suspended" ||
+        status === "deleted"
+      ) {
+        continue;
+      }
       eligibleUids.push(snap.id);
     }
 
@@ -577,5 +598,63 @@ export const onRiderUpdated = onDocumentUpdated(
       event.data?.before.data(),
       event.data?.after.data(),
     );
+  },
+);
+
+export const onCashCollectionCreated = onDocumentCreated(
+  { document: "cashCollections/{colId}", database: DATABASE_ID },
+  async (event) => {
+    await handleCashCollectionCreated(
+      notificationAdapter,
+      event.params.colId,
+      event.data?.data(),
+    );
+  },
+);
+
+export const onCashCollectionUpdated = onDocumentUpdated(
+  { document: "cashCollections/{colId}", database: DATABASE_ID },
+  async (event) => {
+    await handleCashCollectionUpdated(
+      notificationAdapter,
+      event.params.colId,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onDailyStockRecordWritten = onDocumentWritten(
+  { document: "dailyStockRecords/{recordId}", database: DATABASE_ID },
+  async (event) => {
+    await handleDailyStockRecordWritten(
+      notificationAdapter,
+      event.params.recordId,
+      event.data?.before.data(),
+      event.data?.after.data(),
+    );
+  },
+);
+
+export const onAnnouncementCreated = onDocumentCreated(
+  { document: "announcements/{announcementId}", database: DATABASE_ID },
+  async (event) => {
+    await handleAnnouncementCreated(
+      notificationAdapter,
+      event.params.announcementId,
+      event.data?.data(),
+    );
+  },
+);
+
+/**
+ * Daily Outstanding Payment Reminders (10:00 AM Asia/Karachi).
+ * Notifies customers only when a monthly bill is due or overdue, with idempotent daily keys.
+ */
+export const sendOutstandingPaymentReminders = onSchedule(
+  { schedule: "0 10 * * *", timeZone: "Asia/Karachi" },
+  async () => {
+    const dateKey = formatDateKarachi(new Date());
+    await handleSendOutstandingPaymentReminders(notificationAdapter, dateKey);
   },
 );

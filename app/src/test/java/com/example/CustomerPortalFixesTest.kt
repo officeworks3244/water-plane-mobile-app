@@ -224,7 +224,11 @@ class CustomerPortalFixesTest {
 
     composeTestRule.onNodeWithTag("customer_notifications_screen").assertIsDisplayed()
     composeTestRule.onNodeWithTag("notifications_mark_all_read_button").performClick()
+    composeTestRule.onNodeWithTag("customer_notifications_list")
+      .performScrollToNode(hasTestTag("customer_notification_item_n1"))
     composeTestRule.onNodeWithTag("customer_notification_mark_read_n1").performClick()
+    composeTestRule.onNodeWithTag("customer_notifications_list")
+      .performScrollToNode(hasTestTag("customer_notification_item_n2"))
     composeTestRule.onNodeWithTag("customer_notification_item_n2").performClick()
     composeTestRule.waitForIdle()
 

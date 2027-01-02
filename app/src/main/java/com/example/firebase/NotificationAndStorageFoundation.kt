@@ -2,6 +2,7 @@ package com.example.firebase
 
 import android.content.Context
 import android.util.Log
+import androidx.core.app.NotificationManagerCompat
 import com.example.models.FirestoreCollections
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
@@ -46,20 +47,25 @@ class FirestoreNotificationTokenService(
 
   fun getOrCreateDeviceId(): String = getOrCreateDeviceId(context)
 
-  fun cacheLastKnownRole(appRole: String) {
-    val normalized = normalizeRole(appRole)
-    prefs.edit().putString(KEY_LAST_ROLE, normalized).apply()
+  fun cacheLastKnownRole(appRole: String, uid: String? = null) {
+    cacheLastKnownRole(context, appRole, uid)
   }
+
+  fun getCachedRoleForUid(uid: String?): String? =
+    getCachedRoleForUid(context, uid)
+
+  fun getCachedRoleOrNull(): String? =
+    prefs.getString(KEY_LAST_ROLE, null)?.trim()?.takeIf { it.isNotEmpty() }?.let(::normalizeRole)
 
   fun getLastKnownRole(): String =
-    prefs.getString(KEY_LAST_ROLE, "customer")?.let(::normalizeRole) ?: "customer"
+    getCachedRoleOrNull() ?: "customer"
 
   fun cacheLastToken(token: String) {
-    val clean = token.trim()
-    if (clean.isNotEmpty()) {
-      prefs.edit().putString(KEY_LAST_TOKEN, clean).apply()
-    }
+    cacheLastToken(context, token)
   }
+
+  fun getLastCachedToken(): String? =
+    getLastCachedToken(context)
 
   override suspend fun registerDeviceToken(
     uid: String,
@@ -76,7 +82,7 @@ class FirestoreNotificationTokenService(
     }
 
     val normalizedRole = normalizeRole(appRole)
-    cacheLastKnownRole(normalizedRole)
+    cacheLastKnownRole(normalizedRole, uid = cleanUid)
     cacheLastToken(cleanToken)
 
     val deviceId = getOrCreateDeviceId()
@@ -129,32 +135,33 @@ class FirestoreNotificationTokenService(
 
   override suspend fun clearDeviceToken(uid: String): Result<Unit> {
     val cleanUid = uid.trim()
-    if (cleanUid.isEmpty()) return Result.success(Unit)
     val deviceId = prefs.getString(KEY_DEVICE_ID, null)?.trim()
-    if (deviceId.isNullOrEmpty()) return Result.success(Unit)
 
-    return try {
-      db.collection(FirestoreCollections.USERS)
-        .document(cleanUid)
-        .collection(SUBCOLLECTION_FCM_TOKENS)
-        .document(deviceId)
-        .delete()
-        .await()
-      prefs.edit().remove(KEY_LAST_ROLE).apply()
+    // Always clear local cached session state and displayed OS notifications so account
+    // switching on a shared device never leaves private notifications visible.
+    clearLocalNotificationState(context)
+
+    val deleteResult = if (cleanUid.isNotEmpty() && !deviceId.isNullOrEmpty()) {
+      try {
+        db.collection(FirestoreCollections.USERS)
+          .document(cleanUid)
+          .collection(SUBCOLLECTION_FCM_TOKENS)
+          .document(deviceId)
+          .delete()
+          .await()
+        Result.success(Unit)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.w(TAG, "Failed to remove device FCM token on sign-out for uid=$cleanUid", e)
+        Result.failure(e)
+      }
+    } else {
       Result.success(Unit)
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      Log.w(TAG, "Failed to remove device FCM token on sign-out for uid=$cleanUid", e)
-      Result.failure(e)
     }
-  }
 
-  private fun normalizeRole(raw: String): String = when (raw.lowercase().trim()) {
-    "owner" -> "owner"
-    "admin" -> "admin"
-    "rider" -> "rider"
-    else -> "customer"
+    runCatching { FirebaseMessaging.getInstance().deleteToken().await() }
+    return deleteResult
   }
 
   companion object {
@@ -163,7 +170,15 @@ class FirestoreNotificationTokenService(
     private const val KEY_DEVICE_ID = "device_installation_id"
     private const val KEY_LAST_TOKEN = "last_known_fcm_token"
     private const val KEY_LAST_ROLE = "last_known_app_role"
+    private const val KEY_LAST_UID = "last_known_fcm_uid"
     const val SUBCOLLECTION_FCM_TOKENS = "fcmTokens"
+
+    internal fun normalizeRole(raw: String): String = when (raw.lowercase().trim()) {
+      "owner" -> "owner"
+      "admin" -> "admin"
+      "rider" -> "rider"
+      else -> "customer"
+    }
 
     fun getOrCreateDeviceId(context: Context): String {
       val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -172,6 +187,59 @@ class FirestoreNotificationTokenService(
       val created = "dev_${UUID.randomUUID().toString().replace("-", "").take(24)}"
       prefs.edit().putString(KEY_DEVICE_ID, created).apply()
       return created
+    }
+
+    fun cacheLastKnownRole(context: Context, appRole: String, uid: String? = null) {
+      val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      val normalized = normalizeRole(appRole)
+      prefs.edit().apply {
+        putString(KEY_LAST_ROLE, normalized)
+        if (!uid.isNullOrBlank()) {
+          putString(KEY_LAST_UID, uid.trim())
+        }
+      }.apply()
+    }
+
+    fun getCachedRoleForUid(context: Context, uid: String?): String? {
+      val cleanUid = uid?.trim().orEmpty()
+      if (cleanUid.isEmpty()) return null
+      val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      val cachedUid = prefs.getString(KEY_LAST_UID, null)?.trim().orEmpty()
+      if (cachedUid != cleanUid) return null
+      return prefs.getString(KEY_LAST_ROLE, null)?.trim()?.takeIf { it.isNotEmpty() }?.let(::normalizeRole)
+    }
+
+    fun cacheLastToken(context: Context, token: String) {
+      val clean = token.trim()
+      if (clean.isNotEmpty()) {
+        context.applicationContext
+          .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+          .edit()
+          .putString(KEY_LAST_TOKEN, clean)
+          .apply()
+      }
+    }
+
+    fun getLastCachedToken(context: Context): String? =
+      context.applicationContext
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KEY_LAST_TOKEN, null)
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Clears cached role/uid/token, foreground deduplication cache, and displayed OS notifications.
+     */
+    fun clearLocalNotificationState(context: Context) {
+      val appCtx = context.applicationContext
+      appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .remove(KEY_LAST_ROLE)
+        .remove(KEY_LAST_UID)
+        .remove(KEY_LAST_TOKEN)
+        .apply()
+      AquaFirebaseMessagingService.clearRecentCache(appCtx)
+      runCatching { NotificationManagerCompat.from(appCtx).cancelAll() }
     }
   }
 }

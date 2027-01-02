@@ -225,6 +225,9 @@ test("Transactional idempotency blocks duplicate event dispatch", async () => {
   assert.equal(first.skippedDuplicate, false);
   assert.equal(second.skippedDuplicate, true);
   assert.equal(ctx.createdNotifications.length, 1);
+  assert.equal(ctx.createdNotifications[0].payload.userId, "cust_1");
+  assert.equal(ctx.createdNotifications[0].payload.recipientUid, "cust_1");
+  assert.equal(ctx.createdNotifications[0].payload.data.recipientUid, "cust_1");
 });
 
 test("Rider account status change notifies rider and duty status change notifies active owners", async () => {

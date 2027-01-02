@@ -88,6 +88,7 @@ fun CustomerPortalScreen(
   onOpenNotifications: () -> Unit = {},
   pendingNotificationNav: PendingNotificationNav? = null,
   onConsumeNotificationNav: () -> Unit = {},
+  onNotificationPermissionGranted: () -> Unit = {},
 ) {
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
@@ -110,7 +111,10 @@ fun CustomerPortalScreen(
     factory = PaymentsViewModel.Factory(context.applicationContext, authenticatedUser.uid),
   )
 
-  NotificationPermissionRequestEffect()
+  NotificationPermissionRequestEffect(
+    userId = authenticatedUser.uid,
+    onPermissionGranted = onNotificationPermissionGranted,
+  )
 
   val uiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
   val bottleBalanceState by dashboardViewModel.bottleBalanceState.collectAsStateWithLifecycle()
@@ -330,6 +334,10 @@ fun CustomerPortalScreen(
 
   LaunchedEffect(pendingNotificationNav) {
     val nav = pendingNotificationNav ?: return@LaunchedEffect
+    if (!NotificationRouter.matchesSession(authenticatedUser.uid, authenticatedUser.role, nav.recipientUid, nav.targetRole)) {
+      onConsumeNotificationNav()
+      return@LaunchedEffect
+    }
     if (nav.notificationId.isNotBlank()) {
       dashboardViewModel.markNotificationRead(nav.notificationId)
     }

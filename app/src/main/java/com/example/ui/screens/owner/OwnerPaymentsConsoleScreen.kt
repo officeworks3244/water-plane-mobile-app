@@ -153,8 +153,12 @@ fun OwnerPaymentsConsoleScreen(
   operationsViewModel: OwnerOperationsViewModel? = null,
   pendingNotificationNav: PendingNotificationNav? = null,
   onConsumeNotificationNav: () -> Unit = {},
+  onNotificationPermissionGranted: () -> Unit = {},
 ) {
-  NotificationPermissionRequestEffect()
+  NotificationPermissionRequestEffect(
+    userId = userDoc.uid,
+    onPermissionGranted = onNotificationPermissionGranted,
+  )
 
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
   val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
@@ -204,6 +208,10 @@ fun OwnerPaymentsConsoleScreen(
 
   LaunchedEffect(pendingNotificationNav) {
     val nav = pendingNotificationNav ?: return@LaunchedEffect
+    if (!NotificationRouter.matchesSession(userDoc.uid, userDoc.role, nav.recipientUid, nav.targetRole)) {
+      onConsumeNotificationNav()
+      return@LaunchedEffect
+    }
     if (nav.notificationId.isNotBlank()) {
       viewModel.markNotificationRead(nav.notificationId)
     }

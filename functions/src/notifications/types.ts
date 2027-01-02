@@ -1,4 +1,4 @@
-export type AppRole = "customer" | "rider" | "owner";
+export type AppRole = "customer" | "rider" | "owner" | "all";
 
 export type NotificationCategory =
   | "complaints"
@@ -6,10 +6,14 @@ export type NotificationCategory =
   | "orders"
   | "deliveries"
   | "payments"
+  | "billing"
+  | "reminders"
+  | "cash_collections"
   | "customers"
   | "riders"
   | "account"
   | "handover"
+  | "stock"
   | "announcements";
 
 export interface NotificationDispatchInput {
@@ -51,6 +55,9 @@ export interface NotificationStorageAdapter {
   getActiveTokens(uid: string): Promise<TokenRecord[]>;
   deactivateOrDeleteToken(uid: string, deviceId: string): Promise<void>;
   getActiveOwnerAdminUids(): Promise<string[]>;
+  getActiveCustomerUids(): Promise<string[]>;
+  getActiveRiderUids(): Promise<string[]>;
+  getUnpaidMonthlyBills(): Promise<Array<{ id: string; data: Record<string, unknown> }>>;
   getDocument(collection: string, id: string): Promise<Record<string, unknown> | null>;
   sendMulticast(
     tokens: string[],

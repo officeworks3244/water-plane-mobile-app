@@ -2,6 +2,7 @@ package com.example.firebase
 
 import android.Manifest
 import android.app.PendingIntent
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -43,8 +44,8 @@ class AquaFirebaseMessagingService : FirebaseMessagingService() {
     tokenService.cacheLastToken(token)
 
     val currentUser = auth.currentUser ?: return
+    val cachedRole = tokenService.getCachedRoleForUid(currentUser.uid) ?: return
     serviceScope.launch {
-      val cachedRole = tokenService.getLastKnownRole()
       tokenService.registerDeviceToken(
         uid = currentUser.uid,
         token = token,
@@ -73,15 +74,32 @@ class AquaFirebaseMessagingService : FirebaseMessagingService() {
     val relatedId = data[NotificationRouter.EXTRA_RELATED_ID].orEmpty()
     val targetRole = data[NotificationRouter.EXTRA_TARGET_ROLE].orEmpty()
     val targetTab = data[NotificationRouter.EXTRA_TARGET_TAB].orEmpty()
+    val recipientUid = data[NotificationRouter.EXTRA_RECIPIENT_UID].orEmpty()
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      val granted = ContextCompat.checkSelfPermission(
-        this,
-        Manifest.permission.POST_NOTIFICATIONS,
-      ) == PackageManager.PERMISSION_GRANTED
-      if (!granted) {
-        return
-      }
+    val auth = runCatching { FirebaseProvider.auth() }.getOrNull()
+    val currentUid = auth?.currentUser?.uid
+    val cachedRole = FirestoreNotificationTokenService.getCachedRoleForUid(applicationContext, currentUid)
+
+    if (!NotificationRouter.matchesSession(currentUid, cachedRole, recipientUid, targetRole)) {
+      Log.d(TAG, "Skipping push notification not matching active session (role=$targetRole)")
+      return
+    }
+
+    val dedupKey = buildDedupKey(
+      notificationId = notificationId,
+      messageId = message.messageId,
+      title = title,
+      body = body,
+      relatedId = relatedId,
+      eventType = eventType,
+    )
+    if (shouldSkipDuplicate(applicationContext, dedupKey)) {
+      Log.d(TAG, "Skipping duplicate notification key=$dedupKey")
+      return
+    }
+
+    if (!NotificationPermissionState.isPermissionGranted(this)) {
+      return
     }
 
     val navPayload = PendingNotificationNav(
@@ -91,6 +109,7 @@ class AquaFirebaseMessagingService : FirebaseMessagingService() {
       relatedId = relatedId,
       targetRole = targetRole,
       targetTab = targetTab,
+      recipientUid = recipientUid,
     )
     val launchIntent = NotificationRouter.toLaunchIntent(applicationContext, navPayload)
     val requestCode = (notificationId.ifEmpty { relatedId.ifEmpty { title } }).hashCode()
@@ -107,15 +126,94 @@ class AquaFirebaseMessagingService : FirebaseMessagingService() {
       .setContentTitle(title)
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setPriority(NotificationChannels.priorityForChannel(channelId))
+      .setSound(NotificationChannels.resolveNotificationSoundUri(applicationContext))
+      .setOnlyAlertOnce(true)
       .setAutoCancel(true)
       .setContentIntent(pendingIntent)
       .build()
 
-    NotificationManagerCompat.from(applicationContext).notify(requestCode, notification)
+    try {
+      NotificationManagerCompat.from(applicationContext).notify(requestCode, notification)
+    } catch (e: SecurityException) {
+      Log.w(TAG, "Notification permission revoked before notify()", e)
+    }
   }
 
   companion object {
     private const val TAG = "AquaFirebaseMessaging"
+    private const val DEDUP_PREFS = "aquaflow_notif_dedup"
+    private const val KEY_RECENT_IDS = "recent_ids"
+    private const val DEDUP_WINDOW_MS = 5 * 60 * 1000L
+    private const val MAX_TRACKED_IDS = 50
+
+    internal fun buildDedupKey(
+      notificationId: String,
+      messageId: String?,
+      title: String,
+      body: String,
+      relatedId: String,
+      eventType: String,
+    ): String {
+      return notificationId.trim().ifEmpty {
+        messageId?.trim().orEmpty().ifEmpty {
+          "$title|$body|$relatedId|$eventType"
+        }
+      }
+    }
+
+    private fun hashDedupKey(key: String): String {
+      val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(key.toByteArray(Charsets.UTF_8))
+      return buildString(digest.size * 2) {
+        for (b in digest) {
+          val v = b.toInt() and 0xFF
+          append("0123456789abcdef"[v ushr 4])
+          append("0123456789abcdef"[v and 0x0F])
+        }
+      }.take(32)
+    }
+
+    /**
+     * Returns true if [notificationId] was already shown within the deduplication window.
+     * Persisted in SharedPreferences so process restarts do not replay sound/alerts.
+     */
+    fun shouldSkipDuplicate(
+      context: Context,
+      notificationId: String,
+      nowMillis: Long = System.currentTimeMillis(),
+    ): Boolean {
+      val cleanId = notificationId.trim()
+      if (cleanId.isEmpty()) return false
+      val hashedId = hashDedupKey(cleanId)
+      val prefs = context.applicationContext.getSharedPreferences(DEDUP_PREFS, Context.MODE_PRIVATE)
+      val raw = prefs.getString(KEY_RECENT_IDS, "").orEmpty()
+      val entries = raw.split(";")
+        .mapNotNull { entry ->
+          val parts = entry.split(":", limit = 2)
+          if (parts.size != 2) return@mapNotNull null
+          val ts = parts[1].toLongOrNull() ?: return@mapNotNull null
+          if (nowMillis - ts > DEDUP_WINDOW_MS) return@mapNotNull null
+          parts[0] to ts
+        }
+        .toMutableList()
+
+      if (entries.any { it.first == hashedId }) {
+        return true
+      }
+      entries.add(hashedId to nowMillis)
+      val trimmed = entries.takeLast(MAX_TRACKED_IDS)
+      val serialized = trimmed.joinToString(";") { "${it.first}:${it.second}" }
+      prefs.edit().putString(KEY_RECENT_IDS, serialized).apply()
+      return false
+    }
+
+    fun clearRecentCache(context: Context) {
+      context.applicationContext
+        .getSharedPreferences(DEDUP_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .clear()
+        .apply()
+    }
   }
 }

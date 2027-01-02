@@ -104,6 +104,19 @@ fun CustomerNotificationsScreen(
           onBack = onBack,
         )
 
+        val notifContext = androidx.compose.ui.platform.LocalContext.current
+        val notificationsDisabled = !com.example.firebase.NotificationPermissionState.isPermissionGranted(notifContext)
+        val hasListState = !(isLoading && notifications.isEmpty()) &&
+          !(errorMessage != null && notifications.isEmpty()) &&
+          notifications.isNotEmpty()
+        if (notificationsDisabled && !hasListState) {
+          com.example.components.NotificationDisabledBanner(
+            onOpenSettings = {
+              com.example.firebase.NotificationPermissionState.openAppNotificationSettings(notifContext)
+            },
+          )
+        }
+
         if (!isLoading && errorMessage == null && notifications.isNotEmpty()) {
           Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -200,6 +213,15 @@ fun CustomerNotificationsScreen(
               contentPadding = PaddingValues(bottom = 24.dp),
               verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+              if (notificationsDisabled) {
+                item(key = "notif_disabled_banner") {
+                  com.example.components.NotificationDisabledBanner(
+                    onOpenSettings = {
+                      com.example.firebase.NotificationPermissionState.openAppNotificationSettings(notifContext)
+                    },
+                  )
+                }
+              }
               items(notifications, key = { it.id }) { item ->
                 CustomerNotificationRowCard(
                   item = item,
