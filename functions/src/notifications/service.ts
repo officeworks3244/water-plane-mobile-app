@@ -226,6 +226,7 @@ export async function dispatchNotifications(
 
     await adapter.createNotificationDoc(notificationId, {
       userId: uid,
+      recipientUid: uid,
       title,
       body,
       category: input.category,
