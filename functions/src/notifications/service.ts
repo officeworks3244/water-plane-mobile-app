@@ -212,6 +212,7 @@ export async function dispatchNotifications(
     const notificationId = sanitizeId(`${safeEventKey}_${uid}`);
     const dataMap: Record<string, string> = {
       notificationId,
+      recipientUid: uid,
       category: input.category,
       eventType: input.eventType,
       relatedId: input.relatedId,
