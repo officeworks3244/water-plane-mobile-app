@@ -1,4 +1,5 @@
 import * as admin from "firebase-admin";
+import { randomUUID } from "crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
@@ -20,7 +21,7 @@ import {
   isValidBillingMonth,
   runMonthlyBillingCycle,
 } from "./billing/monthlyBilling";
-import { createFirestoreNotificationAdapter } from "./notifications/service";
+import { createFirestoreNotificationAdapter, dispatchNotifications } from "./notifications/service";
 import {
   handleCashHandoverChanged,
   handleComplaintCreated,
@@ -299,6 +300,84 @@ export const runMonthlyBillingNow = onCall(async (request) => {
 
   return summary;
 });
+
+/**
+ * Owner/Admin initiated custom push notification for explicitly selected customers.
+ * All recipient validation and FCM dispatch happens server-side.
+ */
+export const sendCustomCustomerNotification = onCall(
+  { timeoutSeconds: 540, memory: "512MiB" },
+  async (request) => {
+    const actor = await requireActiveOwnerOrAdmin(request.auth);
+    const permissions = (actor.permissions as Record<string, unknown> | undefined) || {};
+    if (actor.role !== "owner" && permissions.customers !== true && permissions.dashboard !== true) {
+      throw new HttpsError("permission-denied", "Customer management permission is required.");
+    }
+
+    const data = (request.data || {}) as Record<string, unknown>;
+    const title = typeof data.title === "string" ? data.title.trim() : "";
+    const body = typeof data.body === "string" ? data.body.trim() : "";
+    const rawUids = Array.isArray(data.customerUids) ? data.customerUids : [];
+    const customerUids = Array.from(new Set(rawUids
+      .filter((value): value is string => typeof value === "string")
+      .map((value) => value.trim())
+      .filter(Boolean)));
+
+    if (!title || title.length > 120) {
+      throw new HttpsError("invalid-argument", "Notification title is required (maximum 120 characters).");
+    }
+    if (!body || body.length > 500) {
+      throw new HttpsError("invalid-argument", "Notification message is required (maximum 500 characters).");
+    }
+    if (customerUids.length === 0 || customerUids.length > 500) {
+      throw new HttpsError("invalid-argument", "Select between 1 and 500 customers.");
+    }
+
+    const customerRefs = customerUids.map((uid) => db.collection("customers").doc(uid));
+    const customerDocs = await db.getAll(...customerRefs);
+    const eligibleUids: string[] = [];
+    for (let i = 0; i < customerDocs.length; i += 1) {
+      const snap = customerDocs[i];
+      if (!snap.exists) continue;
+      const customer = snap.data() || {};
+      const status = String(customer.accountStatus || customer.status || "").trim().toLowerCase();
+      if (customer.isActive === false || status === "inactive" || status === "disabled" || status === "deactivated") continue;
+      eligibleUids.push(snap.id);
+    }
+
+    if (eligibleUids.length === 0) {
+      throw new HttpsError("failed-precondition", "None of the selected customers are active and eligible.");
+    }
+
+    const eventKey = `custom_customer_announcement_${randomUUID()}`;
+    const result = await dispatchNotifications(notificationAdapter, {
+      eventKey,
+      recipientUids: eligibleUids,
+      title,
+      body,
+      category: "announcements",
+      eventType: "custom_announcement",
+      relatedId: eventKey,
+      relatedCollection: "announcements",
+      targetRole: "customer",
+      targetTab: "home",
+      androidChannelId: "aquaflow_announcements",
+      highPriority: false,
+    });
+
+    await db.collection("auditLogs").add({
+      actorUid: request.auth?.uid || "",
+      actorRole: String(actor.role || "admin"),
+      action: "send_custom_customer_notification",
+      targetCollection: "notifications",
+      targetId: eventKey,
+      summary: `Sent custom notification to ${result.recipientCount} customer(s): ${title}`,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    return result;
+  },
+);
 
 // ---------------------------------------------------------------------------
 // REAL-TIME NOTIFICATION FIRESTORE TRIGGERS (NAMED DATABASE ONLY)
